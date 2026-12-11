@@ -272,8 +272,9 @@
   }
   .stations {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+    gap: 12px;
+    align-items: stretch;
   }
   .station {
     --stripe: var(--stripe-off);
@@ -281,56 +282,118 @@
     --ink2: #1a1f24;
     position: relative;
     cursor: pointer;
-    border: 1px solid #00000055;
-    border-radius: 3px;
-    padding: 7px 8px 6px;
+    min-inline-size: 0;
+    overflow: clip;
+    border: 1px solid color-mix(in oklab, #000 28%, transparent);
+    border-radius: 8px;
+    padding: 10px 12px;
     background: var(--face);
     box-shadow:
-      inset 1px 1px 0 rgba(255,255,255,.65),
-      inset -1px -1px 0 rgba(0,0,0,.18);
-    transition: transform .08s ease, box-shadow .08s ease;
-    display: grid; gap: 3px;
+      inset 1px 1px 0 rgba(255,255,255,.55),
+      inset -1px -1px 0 rgba(0,0,0,.12);
+    transition: transform .08s ease, filter .12s ease;
+    display: grid;
+    grid-template-rows: auto auto auto 1fr auto;
+    gap: 6px;
     color: var(--ink2);
+  }
+  .station::before {
+    content: "";
+    position: absolute;
+    inset-block: 8px;
+    inset-inline-start: 0;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background: var(--stripe);
   }
   .station:active { transform: translateY(1px) }
   .station[data-sev="c"] {
-    --stripe: var(--bad); --face: #e35353; --ink2: #3a0000;
-    animation: critblink 1s step-start infinite;
+    --stripe: var(--bad); --face: #f2b8b8; --ink2: #5c1010;
+  }
+  .station[data-sev="c"] {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: critblink 1.4s steps(2, jump-none) infinite;
+    }
   }
   @keyframes critblink {
-    50% { --face: #c32a2a; }
+    50% { --face: #e35353; }
   }
-  .station[data-sev="w"] { --stripe: var(--warn); --face: #f0b94a; --ink2: #3a2500 }
-  .station[data-sev="off"] { --stripe: var(--stripe-off); --face: #c3cad0; --ink2: #4a555d }
-  .station[data-sev="ok"] { --stripe: var(--ok); --face: #57c278; --ink2: #06310f }
-  .station:hover { filter: brightness(1.05) }
+  .station[data-sev="w"] { --stripe: var(--warn); --face: #f3d59a; --ink2: #4a3000 }
+  .station[data-sev="off"] { --stripe: var(--stripe-off); --face: #cdd4da; --ink2: #4a555d }
+  .station[data-sev="ok"] { --stripe: var(--ok); --face: #9ed9b0; --ink2: #0b3a18 }
+  .station:hover { filter: brightness(1.03) }
   .station.sel {
-    outline: 2px solid var(--accent); outline-offset: 2px;
-    z-index: 1;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .st-id {
-    display: flex; align-items: center; justify-content: space-between; gap: 4px;
-    font-family: var(--mono); font-size: 9px; letter-spacing: .03em;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-inline-size: 0;
+    font-family: var(--mono); font-size: 10px; letter-spacing: .04em;
     color: inherit; opacity: .8; text-transform: uppercase;
   }
+  .st-id > span:last-child {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .st-name {
-    font-weight: 700; font-size: 12.5px; letter-spacing: -0.01em;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    margin: 0;
+    font-weight: 700; font-size: 13px; letter-spacing: -0.02em;
+    line-height: 1.25;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .st-user {
-    font-size: 10.5px; opacity: .85;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-size: 11px; opacity: .85;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .st-clock {
-    font-family: var(--mono); font-size: 13px; font-weight: 700;
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
     font-variant-numeric: tabular-nums;
+    letter-spacing: .02em;
   }
-  .st-load { display: flex; gap: 6px; align-items: center; opacity: .85 }
-  .st-load > span { display: inline-flex; align-items: center; gap: 3px }
+  .st-load {
+    display: grid;
+    gap: 5px;
+    min-inline-size: 0;
+    opacity: .9;
+  }
+  .st-load > span {
+    display: grid;
+    grid-template-columns: 2.2rem minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+  }
   .st-load .tag {
-    font-family: var(--mono); font-size: 8px; letter-spacing: .03em;
+    font-family: var(--mono); font-size: 9px; letter-spacing: .04em;
     text-transform: uppercase;
   }
+  .station .meter {
+    display: block;
+    width: 100%;
+    max-inline-size: none;
+    height: 7px;
+    background: color-mix(in oklab, #000 18%, transparent);
+  }
+  .station .mval {
+    display: block;
+    text-align: end;
+    color: inherit;
+    opacity: .75;
+  }
+  .station .meter i {
+    background: color-mix(in oklab, var(--ink2) 75%, #fff);
+  }
+  .station .meter.w i { background: #9a4b00 }
+  .station .meter.c i { background: #8b1515 }
   .machine { display: grid; gap: 2px }
   .machine small { color: var(--mute); font-weight: 400; font-size: 11px }
   .load { display: flex; gap: 12px; align-items: center }
@@ -772,9 +835,9 @@ function meter(v, showPct = true) {
   if (v == null) return el('span', { className: 'mval', textContent: '—' });
   const c = v >= 90 ? 'c' : v >= 75 ? 'w' : '';
   const i = el('i'); i.style.width = Math.min(100, v) + '%';
-  return el('span', {},
-    el('span', { className: 'meter ' + c, 'aria-hidden': 'true' }, i),
-    showPct ? el('span', { className: 'mval', textContent: pct(v) + '%' }) : null);
+  const bar = el('span', { className: 'meter ' + c, 'aria-hidden': 'true' }, i);
+  if (!showPct) return bar;
+  return el('span', {}, bar, el('span', { className: 'mval', textContent: pct(v) + '%' }));
 }
 
 function issues(d) {
@@ -915,7 +978,7 @@ function render() {
     const s = d.snapshot;
     const sev = severity(d);
     const st = state(d);
-    const card = el('div', {
+    const card = el('article', {
       className: 'station' + (s.deviceId === selected ? ' sel' : ''),
       tabIndex: 0,
       role: 'listitem',
@@ -925,7 +988,7 @@ function render() {
       el('div', { className: 'st-id' },
         el('span', { className: 'sdot ' + st, 'aria-hidden': 'true' }),
         el('span', { textContent: stLabel(d) })),
-      el('div', { className: 'st-name', textContent: s.machineName, title: s.machineName }),
+      el('h3', { className: 'st-name', textContent: s.machineName, title: s.machineName }),
       el('div', { className: 'st-user', textContent: s.loggedInUser || '—', title: s.loggedInUser || '' }),
       el('div', { className: 'st-clock', textContent: st === 'on' ? 'ONLINE' : ago(d.lastSeen).toUpperCase() }),
       el('div', { className: 'st-load' },
