@@ -3,7 +3,7 @@ import { requireAdmin } from '../../../lib/auth';
 import { db, ready } from '../../../lib/db';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!requireAdmin(req, res)) return;
+  if (!(await requireAdmin(req, res))) return;
   const id = String(req.query.id || '');
   const limit = Math.min(Math.max(parseInt(String(req.query.limit || '200'), 10) || 200, 1), 2000);
   await ready();

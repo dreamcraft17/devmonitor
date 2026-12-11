@@ -39,10 +39,13 @@ export function ready(): Promise<void> {
         id bigserial PRIMARY KEY, device_id text NOT NULL, collected_at timestamptz NOT NULL,
         public_ip text, city text, region text, country text, lat double precision NOT NULL, lon double precision NOT NULL)`;
       await sql`CREATE INDEX IF NOT EXISTS ix_locations_device ON locations (device_id, collected_at DESC)`;
+      await sql`CREATE TABLE IF NOT EXISTS admin_users (
+        email text PRIMARY KEY, password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`;
       // Supabase membuka tabel schema public lewat REST API (anon key). RLS tanpa policy = tertutup untuk anon;
       // koneksi Postgres langsung dari server (role postgres) tetap bisa baca/tulis.
       await sql`ALTER TABLE devices ENABLE ROW LEVEL SECURITY`;
       await sql`ALTER TABLE locations ENABLE ROW LEVEL SECURITY`;
+      await sql`ALTER TABLE admin_users ENABLE ROW LEVEL SECURITY`;
     })().catch((e) => { _ready = null; throw e; });
   }
   return _ready;

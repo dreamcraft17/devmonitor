@@ -4,13 +4,13 @@
   "private": true,
   "description": "Server penerima snapshot + dashboard admin Device Monitor (Vercel Functions + Postgres)",
   "engines": { "node": ">=20" },
-  "scripts": { "typecheck": "tsc --noEmit" },
+  "scripts": { "typecheck": "tsc --noEmit", "seed": "tsx scripts/seed.ts" },
   "dependencies": {
     "postgres": "^3.4.5"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
     "@vercel/node": "^3.2.0",
-    "typescript": "^5.5.0"
+    "tsx": "^4.19.0", "typescript": "^5.5.0"
   }
 }

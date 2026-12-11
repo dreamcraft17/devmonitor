@@ -3,7 +3,7 @@ import { config, requireAdmin } from '../../../lib/auth';
 import { db, ready } from '../../../lib/db';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!requireAdmin(req, res)) return;
+  if (!(await requireAdmin(req, res))) return;
   const id = String(req.query.id || '');
   await ready();
   const [r] = await db()`SELECT latest, last_seen FROM devices WHERE device_id = ${id}`;

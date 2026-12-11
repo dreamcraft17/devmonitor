@@ -26,3 +26,10 @@ CREATE INDEX IF NOT EXISTS ix_locations_device ON locations (device_id, collecte
 -- Supabase: tutup akses REST (anon/authenticated). Server memakai koneksi Postgres langsung, jadi tidak terpengaruh.
 ALTER TABLE devices   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE locations ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS admin_users (
+  email         text PRIMARY KEY,
+  password_hash text NOT NULL,   -- scrypt$salt$hash; isi lewat `npm run seed`, jangan manual
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE admin_users ENABLE ROW LEVEL SECURITY;
