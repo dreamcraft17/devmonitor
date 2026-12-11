@@ -44,6 +44,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         serial = EXCLUDED.serial, agent_version = EXCLUDED.agent_version, last_seen = EXCLUDED.last_seen, latest = EXCLUDED.latest
       WHERE EXCLUDED.last_seen >= devices.last_seen`;
 
+    // Titik metrik untuk grafik 24 jam; persen dihitung di sini supaya dashboard ringan.
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const mem = s.memory && num(s.memory.totalMb) && s.memory.totalMb > 0 && num(s.memory.freeMb) !== null
+      ? 100 * (1 - s.memory.freeMb / s.memory.totalMb) : null;
+    const disks = Array.isArray(s.disks) ? s.disks.filter((d: any) => num(d?.totalGb) && d.totalGb > 0 && num(d?.freeGb) !== null) : [];
+    const disk = disks.length ? Math.max(...disks.map((d: any) => 100 * (1 - d.freeGb / d.totalGb))) : null;
+    await tx`
+      INSERT INTO metrics (device_id, ts, cpu, mem, disk, battery)
+      VALUES (${deviceId}, ${collectedIso}::timestamptz, ${num(s.cpuPercent)}, ${mem}, ${disk}, ${num(s.battery?.chargePercent)})
+      ON CONFLICT DO NOTHING`;
+    await tx`DELETE FROM metrics WHERE device_id = ${deviceId} AND ts < now() - interval '24 hours'`;
+
     if (lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
       // Lewati bila sama dengan catatan lokasi terakhir perangkat ini.
       await tx`

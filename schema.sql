@@ -33,3 +33,11 @@ CREATE TABLE IF NOT EXISTS admin_users (
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE admin_users ENABLE ROW LEVEL SECURITY;
+
+-- Riwayat metrik 24 jam terakhir (dipangkas otomatis saat snapshot masuk).
+CREATE TABLE IF NOT EXISTS metrics (
+  device_id text NOT NULL, ts timestamptz NOT NULL,
+  cpu real, mem real, disk real, battery real,
+  PRIMARY KEY (device_id, ts)
+);
+ALTER TABLE metrics ENABLE ROW LEVEL SECURITY;

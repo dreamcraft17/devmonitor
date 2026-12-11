@@ -12,7 +12,7 @@
   header { display:flex; align-items:center; gap:16px; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line) }
   header h1 { font-size:16px; margin:0; flex:1 }
   .stat { color:var(--mute) } .stat b { color:var(--ink) }
-  main { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:16px; padding:16px 24px }
+  main { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:16px; padding:16px 24px }
   @media (max-width:1000px){ main{grid-template-columns:1fr} }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden }
   .card h2 { font-size:13px; margin:0; padding:12px 16px; border-bottom:1px solid var(--line); color:var(--mute); text-transform:uppercase; letter-spacing:.04em }
@@ -26,19 +26,29 @@
   #map { height:380px } 
   #detail { padding:12px 16px; color:var(--mute) } #detail b { color:var(--ink) }
   ol { margin:0; padding:0 16px 12px 36px; max-height:200px; overflow:auto } ol li { padding:2px 0 }
+  .meter { display:inline-block; width:64px; height:7px; background:#e8ebf1; border-radius:4px; vertical-align:middle; overflow:hidden; margin-right:6px }
+  .meter i { display:block; height:100%; background:var(--ok) } .meter.w i { background:#d97706 } .meter.c i { background:var(--bad) }
+  .b-warn { background:#fdf0dc; color:var(--warn) }
+  .mrow { display:grid; grid-template-columns:90px 1fr; gap:4px 10px; padding:4px 0; align-items:center }
+  .issues { margin:8px 0 0; padding:0 0 0 18px; max-height:none; overflow:visible } .issues .c { color:var(--bad) } .issues .w { color:var(--warn) }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; background:#b8beca }
+  .dot.on { background:#22c55e; box-shadow:0 0 0 0 rgba(34,197,94,.6); animation:pulse 2s infinite } .dot.lag { background:#f59e0b }
+  @keyframes pulse { 70% { box-shadow:0 0 0 7px rgba(34,197,94,0) } 100% { box-shadow:0 0 0 0 rgba(34,197,94,0) } }
+  #live { padding:0 16px 8px } .chart { margin:6px 0 2px } .chart svg { width:100%; height:64px; display:block; background:#fafbfd; border:1px solid var(--line); border-radius:6px }
+  .chart .lbl { display:flex; justify-content:space-between; font-size:12px; color:var(--mute) }
   .empty { padding:24px; text-align:center; color:var(--mute) }
 </style>
 </head>
 <body>
 <header>
   <h1>Internal Device Monitor — Admin</h1>
-  <span class="stat" id="stat"></span>
+  <span class="stat" id="livestat"></span><span class="stat" id="stat"></span>
 </header>
 <main>
   <section class="card">
     <h2>Perangkat</h2>
     <table>
-      <thead><tr><th>Nama</th><th>Pengguna</th><th>OS</th><th>Keamanan</th><th>Terakhir terlihat</th></tr></thead>
+      <thead><tr><th>Nama</th><th>Pengguna</th><th>OS</th><th>Kesehatan</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Keamanan</th><th>Terakhir terlihat</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div class="empty" id="empty" hidden>Belum ada perangkat yang melapor.</div>
@@ -47,6 +57,7 @@
     <h2>Lokasi (perkiraan dari IP publik, setingkat kota)</h2>
     <div id="map"></div>
     <div id="detail">Pilih perangkat di tabel.</div>
+    <div id="live"></div>
     <ol id="hist"></ol>
   </section>
 </main>
@@ -82,6 +93,126 @@ function secBadges(sec, os) {
   return out;
 }
 
+const ageMs = d => Date.now() - new Date(d.lastSeen);
+const state = d => ageMs(d) < 180e3 ? 'on' : ageMs(d) < 900e3 ? 'lag' : 'off';
+function statusCell(d) {
+  const st = state(d);
+  return el('span', {}, el('span', { className: 'dot ' + st }),
+    el('span', { textContent: st === 'on' ? 'Online' : ago(d.lastSeen) }),
+    st === 'off' ? el('span', { className: 'badge b-off', textContent: 'OFFLINE', style: 'margin-left:6px' }) : '');
+}
+const pct = v => v == null ? null : Math.round(v);
+const memUsed = s => s.memory && s.memory.totalMb > 0 ? 100 * (1 - s.memory.freeMb / s.memory.totalMb) : null;
+function diskUsed(s) {
+  const d = (s.disks || []).filter(x => x.totalGb > 0).map(x => 100 * (1 - x.freeGb / x.totalGb));
+  return d.length ? Math.max(...d) : null;
+}
+function meter(v) {
+  if (v == null) return el('span', { className: 'stat', textContent: '—' });
+  const c = v >= 90 ? 'c' : v >= 75 ? 'w' : '';
+  const i = el('i'); i.style.width = Math.min(100, v) + '%';
+  return el('span', {}, el('span', { className: 'meter ' + c }, i), el('span', { textContent: pct(v) + '%' }));
+}
+// Daftar masalah kesehatan; level 'c' = kritis, 'w' = peringatan.
+function issues(d) {
+  const s = d.snapshot, sec = s.security || {}, out = [];
+  const add = (l, t) => out.push({ l, t });
+  if (state(d) === 'off') add('w', 'Offline sejak ' + new Date(d.lastSeen).toLocaleString('id-ID') + ' (data di bawah adalah yang terakhir diterima)');
+  const cpu = s.cpuPercent, ram = memUsed(s), dk = diskUsed(s);
+  if (cpu != null) cpu >= 95 ? add('c', 'CPU ' + pct(cpu) + '% (sangat tinggi)') : cpu >= 85 && add('w', 'CPU ' + pct(cpu) + '% (tinggi)');
+  if (ram != null) ram >= 95 ? add('c', 'RAM terpakai ' + pct(ram) + '%') : ram >= 85 && add('w', 'RAM terpakai ' + pct(ram) + '%');
+  for (const x of s.disks || []) {
+    if (!(x.totalGb > 0)) continue;
+    const u = 100 * (1 - x.freeGb / x.totalGb);
+    if (u >= 95 || x.freeGb < 5) add('c', `Disk ${x.name} hampir penuh (sisa ${x.freeGb} GB)`);
+    else if (u >= 85) add('w', `Disk ${x.name} ${pct(u)}% terpakai (sisa ${x.freeGb} GB)`);
+  }
+  const b = s.battery;
+  if (b && b.chargePercent != null && b.chargePercent <= 15 && b.onAcPower === false) add('w', 'Baterai ' + b.chargePercent + '% dan tidak dicas');
+  if (sec.diskEncryptionOn === false) add('c', 'Enkripsi disk mati');
+  if (sec.firewallEnabled === false) add('c', 'Firewall mati');
+  if (sec.defenderEnabled === false) add('c', 'Defender mati');
+  else if (sec.realTimeProtection === false) add('w', 'Real-time protection mati');
+  if (sec.defenderSignatureUpdated && (Date.now() - new Date(sec.defenderSignatureUpdated)) > 7 * 864e5) add('w', 'Signature Defender lebih dari 7 hari');
+  if (sec.sipEnabled === false) add('c', 'SIP (System Integrity Protection) mati');
+  if (sec.gatekeeperEnabled === false) add('w', 'Gatekeeper mati');
+  if (s.uptimeSeconds > 14 * 86400) add('w', 'Belum restart ' + Math.floor(s.uptimeSeconds / 86400) + ' hari');
+  return out;
+}
+function healthBadge(d) {
+  const is = issues(d);
+  const c = is.filter(i => i.l === 'c').length, w = is.length - c;
+  if (c) return el('span', { className: 'badge b-bad', textContent: 'Kritis (' + c + ')' });
+  if (w) return el('span', { className: 'badge b-warn', textContent: 'Perhatian (' + w + ')' });
+  return el('span', { className: 'badge b-ok', textContent: 'Sehat' });
+}
+function fmtUp(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600);
+  return d ? `${d} hari ${h} jam` : `${h} jam ${Math.floor(sec % 3600 / 60)} mnt`;
+}
+function healthDetail(d) {
+  const s = d.snapshot, box = el('div');
+  const row = (k, v) => box.append(el('div', { className: 'mrow' }, el('span', { textContent: k }), v));
+  row('CPU', meter(s.cpuPercent));
+  if (s.memory) row('RAM', el('span', {}, meter(memUsed(s)), el('span', { textContent: `${Math.round((s.memory.totalMb - s.memory.freeMb) / 1024 * 10) / 10} / ${Math.round(s.memory.totalMb / 1024 * 10) / 10} GB` })));
+  for (const x of s.disks || []) if (x.totalGb > 0) row('Disk ' + x.name, el('span', {}, meter(100 * (1 - x.freeGb / x.totalGb)), el('span', { textContent: `sisa ${x.freeGb} / ${x.totalGb} GB` })));
+  if (s.battery && s.battery.chargePercent != null) row('Baterai', el('span', { textContent: s.battery.chargePercent + '%' + (s.battery.onAcPower ? ' (dicas)' : '') }));
+  row('Uptime', el('span', { textContent: fmtUp(s.uptimeSeconds || 0) }));
+  row('Agent', el('span', { textContent: 'v' + s.agentVersion + ' · data ' + new Date(s.collectedAt).toLocaleString('id-ID') }));
+  const is = issues(d);
+  const ul = el('ul', { className: 'issues' });
+  if (!is.length) ul.append(el('li', { textContent: 'Tidak ada masalah terdeteksi.' }));
+  for (const i of is) ul.append(el('li', { className: i.l, textContent: i.t }));
+  box.append(ul);
+  return box;
+}
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+function chart(title, pts, key, color) {
+  const W = 400, H = 64, now = Date.now(), t0 = now - 24 * 3600e3;
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none');
+  for (const g of [25, 50, 75]) {
+    const l = document.createElementNS(SVGNS, 'line');
+    l.setAttribute('x1', 0); l.setAttribute('x2', W); l.setAttribute('y1', H - g * H / 100); l.setAttribute('y2', H - g * H / 100);
+    l.setAttribute('stroke', '#e3e6ec'); l.setAttribute('stroke-width', 1); svg.append(l);
+  }
+  // Putus garis bila ada jeda >5 menit (perangkat mati/offline), supaya tidak menyesatkan.
+  let seg = [], last = null;
+  const flush = () => {
+    if (seg.length) {
+      const p = document.createElementNS(SVGNS, 'polyline');
+      p.setAttribute('points', seg.join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color);
+      p.setAttribute('stroke-width', 1.5); p.setAttribute('vector-effect', 'non-scaling-stroke'); svg.append(p);
+      if (seg.length === 1) { const c = document.createElementNS(SVGNS, 'circle'); const [x, y] = seg[0].split(','); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 1.5); c.setAttribute('fill', color); svg.append(c); }
+    }
+    seg = [];
+  };
+  let cur = null;
+  for (const p of pts) {
+    if (p[key] == null) continue;
+    if (last !== null && p.t - last > 300e3) flush();
+    last = p.t; cur = p[key];
+    seg.push(`${((p.t - t0) / (now - t0) * W).toFixed(1)},${(H - Math.min(100, p[key]) * H / 100).toFixed(1)}`);
+  }
+  flush();
+  return el('div', { className: 'chart' },
+    el('div', { className: 'lbl' }, el('span', { textContent: title }), el('b', { textContent: cur == null ? '—' : pct(cur) + '%' })), svg);
+}
+let metricsFor = null, metricsPts = [];
+async function renderLive() {
+  const d = devices.find(x => x.snapshot.deviceId === selected);
+  if (!d) return;
+  const box = el('div');
+  box.append(el('h3', { textContent: 'Kesehatan perangkat', style: 'margin:12px 0 2px;font-size:13px' }), healthDetail(d));
+  try { metricsPts = await api(`/api/devices/${encodeURIComponent(selected)}/metrics`); } catch (e) { metricsPts = []; }
+  if (selected !== d.snapshot.deviceId) return;
+  box.append(el('h3', { textContent: 'Grafik 24 jam terakhir', style: 'margin:14px 0 0;font-size:13px' }),
+    chart('CPU', metricsPts, 'cpu', '#2457d6'), chart('RAM', metricsPts, 'mem', '#7c3aed'), chart('Disk', metricsPts, 'disk', '#d97706'));
+  if (metricsPts.some(p => p.battery != null)) box.append(chart('Baterai', metricsPts, 'battery', '#17803d'));
+  $('live').replaceChildren(box);
+}
+
 async function api(path) {
   const r = await fetch(path, { credentials: 'same-origin' });
   if (!r.ok) throw new Error(path + ' ' + r.status);
@@ -98,13 +229,17 @@ function render() {
       el('td', {}, el('b', { textContent: s.machineName }), el('div', { className: 'stat', textContent: [s.manufacturer, s.model].filter(Boolean).join(' ') })),
       el('td', { textContent: s.loggedInUser || '—' }),
       el('td', { textContent: s.osDescription }),
+      el('td', {}, healthBadge(d)),
+      el('td', {}, meter(s.cpuPercent)),
+      el('td', {}, meter(memUsed(s))),
+      el('td', {}, meter(diskUsed(s))),
       el('td', {}, ...secBadges(s.security, s.osDescription)),
-      el('td', {}, el('span', { textContent: ago(d.lastSeen) + ' ' }), d.offline ? el('span', { className: 'badge b-off', textContent: 'OFFLINE' }) : ''));
+      el('td', {}, statusCell(d)));
     tr.onclick = () => select(s.deviceId);
     rows.append(tr);
   }
-  const off = devices.filter(d => d.offline).length;
-  const risk = devices.filter(d => d.snapshot.security.diskEncryptionOn === false || d.snapshot.security.firewallEnabled === false).length;
+  const off = devices.filter(d => state(d) === 'off').length;
+  const risk = devices.filter(d => issues(d).length > 0).length;
   $('stat').replaceChildren(el('b', { textContent: devices.length }), ' perangkat · ', el('b', { textContent: off }), ' offline · ', el('b', { textContent: risk }), ' perlu perhatian');
 }
 
@@ -116,7 +251,8 @@ async function select(id) {
   layer.clearLayers();
   const hist = $('hist'); hist.replaceChildren();
   $('detail').replaceChildren(el('b', { textContent: d.snapshot.machineName }),
-    ` — ${locs.length} catatan lokasi` + (d.offline ? ' · tidak terlihat sejak ' + new Date(d.lastSeen).toLocaleString('id-ID') : ''));
+    ` — ${locs.length} catatan lokasi` + '');
+  renderLive();
   if (!locs.length) return;
   const pts = locs.map(l => [l.lat, l.lon]);
   L.polyline(pts, { color: '#2457d6', weight: 2, opacity: .5, dashArray: '4 6' }).addTo(layer);
@@ -131,9 +267,14 @@ async function select(id) {
 }
 
 async function refresh() {
-  try { devices = await api('/api/devices'); render(); } catch (e) { console.error(e); }
+  try {
+    devices = await api('/api/devices'); render();
+    $('livestat').textContent = '● Live · ' + new Date().toLocaleTimeString('id-ID') + '  ';
+    if (selected) renderLive();
+  } catch (e) { $('livestat').textContent = '○ Gagal memuat · ' + new Date().toLocaleTimeString('id-ID') + '  '; console.error(e); }
 }
-refresh(); setInterval(refresh, 30000);
+refresh(); setInterval(refresh, 10000);
+setInterval(() => { if (devices.length) render(); }, 1000 * 5);
 </script>
 </body>
 </html>
