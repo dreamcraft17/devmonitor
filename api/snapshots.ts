@@ -34,12 +34,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const lat = typeof loc?.latitude === 'number' ? loc.latitude : null;
   const lon = typeof loc?.longitude === 'number' ? loc.longitude : null;
 
+  // Batasi daftar aplikasi hari ini (unik, max 200 nama, tiap nama max 120 karakter).
+  const appsToday = Array.isArray(s.appsToday)
+    ? [...new Set(
+        s.appsToday
+          .filter((a: unknown): a is string => typeof a === 'string')
+          .map((a: string) => a.trim().slice(0, 120))
+          .filter(Boolean)
+      )].slice(0, 200).sort((a, b) => a.localeCompare(b, 'id'))
+    : [];
+  const snapshot = { ...s, appsToday };
+
   await sql.begin(async (tx) => {
     // Snapshot lama (outbox terlambat) tidak boleh menimpa yang lebih baru.
     await tx`
       INSERT INTO devices (device_id, machine_name, user_name, os, model, serial, agent_version, last_seen, latest)
       VALUES (${deviceId}, ${machineName}, ${str(s.loggedInUser)}, ${str(s.osDescription)}, ${str(s.model)},
-              ${str(s.serialNumber)}, ${str(s.agentVersion, 50)}, ${collectedIso}::timestamptz, ${tx.json(s as any)})
+              ${str(s.serialNumber)}, ${str(s.agentVersion, 50)}, ${collectedIso}::timestamptz, ${tx.json(snapshot as any)})
       ON CONFLICT (device_id) DO UPDATE SET
         machine_name = EXCLUDED.machine_name, user_name = EXCLUDED.user_name, os = EXCLUDED.os, model = EXCLUDED.model,
         serial = EXCLUDED.serial, agent_version = EXCLUDED.agent_version, last_seen = EXCLUDED.last_seen, latest = EXCLUDED.latest

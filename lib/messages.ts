@@ -36,5 +36,15 @@ export async function activeScreen(deviceId: string) {
     SELECT id, token, expires_at FROM screen_sessions
     WHERE device_id = ${deviceId} AND stopped_at IS NULL
     ORDER BY id DESC LIMIT 1`;
-  return r ? { sessionId: Number(r.id), topic: `screen-${r.token}`, expiresAt: new Date(r.expires_at).toISOString() } : null;
+  if (!r) return null;
+  // Sertakan Realtime credentials supaya agent Mac/Windows bisa broadcast frame
+  // meski appsettings lokal belum di-inject DM_REALTIME_*.
+  const realtimeUrl = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  const realtimeKey = process.env.SUPABASE_ANON_KEY || '';
+  return {
+    sessionId: Number(r.id),
+    topic: `screen-${r.token}`,
+    expiresAt: new Date(r.expires_at).toISOString(),
+    ...(realtimeUrl && realtimeKey ? { realtimeUrl, realtimeKey } : {}),
+  };
 }
