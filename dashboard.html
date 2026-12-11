@@ -73,7 +73,7 @@
         <span class="stat" id="mcount">0/300</span>
         <button id="msend">Kirim</button>
       </div>
-      <div class="note" id="mnote">Pesan sampai saat perangkat melapor berikutnya (maks. ±1 menit). Perangkat yang mati/offline lebih dari 15 menit tidak menerimanya.</div>
+      <div class="note" id="mnote">Pesan langsung tampil di layar perangkat yang online (hitungan detik). Perangkat yang mati/offline lebih dari 15 menit tidak menerimanya.</div>
     </div>
     <ul id="mlist"></ul>
   </section>
@@ -309,9 +309,11 @@ $('msend').onclick = async () => {
   $('msend').disabled = true;
   try {
     const r = await fetch('/api/messages', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, deviceId: to || null }) });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    const pushed = j.pushed;
     $('mtext').value = ''; $('mcount').textContent = '0/300';
-    $('mnote').textContent = 'Terkirim ke antrean untuk: ' + name + '. Muncul di layar saat perangkat melapor berikutnya.';
+    $('mnote').textContent = 'Pesan dikirim ke: ' + name + (pushed ? '. Sinyal instan terkirim, harusnya muncul dalam beberapa detik.' : '. Sinyal instan tidak aktif; muncul saat perangkat melapor berikutnya (maks. ±1 menit).');
     loadMessages();
   } catch (e) { $('mnote').textContent = 'Gagal mengirim: ' + e.message; }
   $('msend').disabled = false;

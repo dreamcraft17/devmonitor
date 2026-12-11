@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAdmin } from '../lib/auth';
 import { db, ready } from '../lib/db';
+import { pingAgents } from '../lib/messages';
 
 const TTL_MINUTES = 15; // pesan yang tak sempat terkirim (perangkat mati) dibuang agar tidak muncul basi
 
@@ -25,7 +26,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       VALUES (${text}, ${deviceId}, now() + make_interval(mins => ${TTL_MINUTES})) RETURNING id`;
     await sql`DELETE FROM message_deliveries WHERE message_id IN (SELECT id FROM messages WHERE created_at < now() - interval '7 days')`;
     await sql`DELETE FROM messages WHERE created_at < now() - interval '7 days'`;
-    return res.status(201).json({ id: Number(row.id) });
+    const pushed = await pingAgents(deviceId);
+    return res.status(201).json({ id: Number(row.id), pushed });
   }
 
   if (req.method === 'GET') {

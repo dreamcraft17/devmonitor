@@ -1,0 +1,31 @@
+import { db } from './db';
+
+/** Ambil pesan yang belum pernah dikirim ke perangkat ini (sekaligus menandainya terkirim). */
+export async function claimMessages(deviceId: string) {
+  const rows = await db()`
+    WITH c AS (
+      INSERT INTO message_deliveries (message_id, device_id)
+      SELECT m.id, ${deviceId}::text FROM messages m
+      WHERE m.expires_at > now() AND (m.device_id IS NULL OR m.device_id = ${deviceId}::text)
+      ON CONFLICT DO NOTHING RETURNING message_id)
+    SELECT m.id, m.text, m.created_at FROM messages m JOIN c ON c.message_id = m.id ORDER BY m.id`;
+  return rows.map((m) => ({ id: Number(m.id), text: m.text as string, createdAt: new Date(m.created_at).toISOString() }));
+}
+
+/**
+ * Bangunkan agent lewat Supabase Realtime (broadcast). Isi sinyal sengaja kosong: pesan sebenarnya
+ * diambil agent lewat /api/inbox dengan API key, jadi anon key yang bocor tidak bisa memalsukan pesan.
+ */
+export async function pingAgents(deviceId: string | null): Promise<boolean> {
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_ANON_KEY;
+  if (!url || !key) return false;
+  try {
+    const r = await fetch(`${url.replace(/\/$/, '')}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ topic: 'devmon', event: 'ping', payload: { deviceId }, private: false }] }),
+      signal: AbortSignal.timeout(4000),
+    });
+    return r.ok;
+  } catch { return false; }
+}

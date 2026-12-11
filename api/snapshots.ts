@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { config, misconfigured, safeEq } from '../lib/auth';
 import { db, ready } from '../lib/db';
+import { claimMessages } from '../lib/messages';
 
 const str = (v: unknown, max = 500): string | null =>
   typeof v === 'string' && v.length > 0 ? v.slice(0, max) : null;
@@ -70,13 +71,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   });
 
   // Pesan dari admin yang belum pernah dikirim ke perangkat ini; agent menampilkannya ke staff.
-  const messages = await sql`
-    WITH c AS (
-      INSERT INTO message_deliveries (message_id, device_id)
-      SELECT m.id, ${deviceId}::text FROM messages m
-      WHERE m.expires_at > now() AND (m.device_id IS NULL OR m.device_id = ${deviceId}::text)
-      ON CONFLICT DO NOTHING RETURNING message_id)
-    SELECT m.id, m.text, m.created_at FROM messages m JOIN c ON c.message_id = m.id ORDER BY m.id`;
+  const messages = await claimMessages(deviceId);
   if (!messages.length) return res.status(204).end();
-  return res.status(200).json({ messages: messages.map((m) => ({ id: Number(m.id), text: m.text, createdAt: new Date(m.created_at).toISOString() })) });
+  return res.status(200).json({ messages });
 }
