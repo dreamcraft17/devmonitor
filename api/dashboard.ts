@@ -10,6 +10,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  // OSM menolak tile (403) tanpa Referer; kirim hanya origin ke situs lain, bukan path.
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.status(200).send(html);
 }
