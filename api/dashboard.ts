@@ -1,0 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { requireAdmin } from '../lib/auth';
+
+// Dashboard dilayani lewat function (bukan /public) agar ikut dilindungi login admin.
+export default function handler(req: VercelRequest, res: VercelResponse) {
+  if (!requireAdmin(req, res)) return;
+  const html = readFileSync(join(process.cwd(), 'dashboard.html'), 'utf8');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.status(200).send(html);
+}

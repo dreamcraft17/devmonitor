@@ -1,0 +1,24 @@
+-- Opsional: tabel dibuat otomatis saat request pertama (lib/db.ts). Berkas ini untuk referensi/migrasi manual.
+CREATE TABLE IF NOT EXISTS devices (
+  device_id     text PRIMARY KEY,
+  machine_name  text,
+  user_name     text,
+  os            text,
+  model         text,
+  serial        text,
+  agent_version text,
+  last_seen     timestamptz NOT NULL,
+  latest        jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS locations (
+  id           bigserial PRIMARY KEY,
+  device_id    text NOT NULL,
+  collected_at timestamptz NOT NULL,
+  public_ip    text,
+  city         text,
+  region       text,
+  country      text,
+  lat          double precision NOT NULL,
+  lon          double precision NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_locations_device ON locations (device_id, collected_at DESC);

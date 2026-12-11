@@ -1,0 +1,61 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { config, misconfigured, safeEq } from '../lib/auth';
+import { db, ready } from '../lib/db';
+
+const str = (v: unknown, max = 500): string | null =>
+  typeof v === 'string' && v.length > 0 ? v.slice(0, max) : null;
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).end(); }
+
+  const bad = misconfigured();
+  if (bad) return res.status(500).json({ error: bad });
+
+  const key = String(req.headers['x-api-key'] || '');
+  if (!key || !safeEq(key, config.apiKey())) return res.status(401).end();
+
+  const s = req.body as Record<string, any> | undefined;
+  if (!s || typeof s !== 'object') return res.status(400).send('JSON tidak valid');
+  const deviceId = str(s.deviceId, 100);
+  const machineName = str(s.machineName, 200);
+  if (!deviceId || !machineName) return res.status(400).send('deviceId dan machineName wajib');
+
+  let collected = new Date(String(s.collectedAt));
+  if (Number.isNaN(collected.getTime())) return res.status(400).send('collectedAt tidak valid');
+  // Jam laptop yang ngawur ke masa depan jangan sampai "mengunci" data terbaru.
+  if (collected.getTime() > Date.now() + 5 * 60_000) collected = new Date();
+  const collectedIso = collected.toISOString();
+
+  await ready();
+  const sql = db();
+  const loc = s.location && typeof s.location === 'object' ? s.location : null;
+  const lat = typeof loc?.latitude === 'number' ? loc.latitude : null;
+  const lon = typeof loc?.longitude === 'number' ? loc.longitude : null;
+
+  await sql.begin(async (tx) => {
+    // Snapshot lama (outbox terlambat) tidak boleh menimpa yang lebih baru.
+    await tx`
+      INSERT INTO devices (device_id, machine_name, user_name, os, model, serial, agent_version, last_seen, latest)
+      VALUES (${deviceId}, ${machineName}, ${str(s.loggedInUser)}, ${str(s.osDescription)}, ${str(s.model)},
+              ${str(s.serialNumber)}, ${str(s.agentVersion, 50)}, ${collectedIso}::timestamptz, ${tx.json(s as any)})
+      ON CONFLICT (device_id) DO UPDATE SET
+        machine_name = EXCLUDED.machine_name, user_name = EXCLUDED.user_name, os = EXCLUDED.os, model = EXCLUDED.model,
+        serial = EXCLUDED.serial, agent_version = EXCLUDED.agent_version, last_seen = EXCLUDED.last_seen, latest = EXCLUDED.latest
+      WHERE EXCLUDED.last_seen >= devices.last_seen`;
+
+    if (lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      // Lewati bila sama dengan catatan lokasi terakhir perangkat ini.
+      await tx`
+        INSERT INTO locations (device_id, collected_at, public_ip, city, region, country, lat, lon)
+        SELECT ${deviceId}::text, ${collectedIso}::timestamptz, ${str(loc.publicIp, 64)}::text, ${str(loc.city, 120)}::text,
+               ${str(loc.region, 120)}::text, ${str(loc.country, 120)}::text, ${lat}::double precision, ${lon}::double precision
+        WHERE NOT EXISTS (
+          SELECT 1 FROM (SELECT public_ip, lat, lon FROM locations WHERE device_id = ${deviceId}::text
+                         ORDER BY collected_at DESC LIMIT 1) l
+          WHERE l.public_ip IS NOT DISTINCT FROM ${str(loc.publicIp, 64)}::text AND l.lat = ${lat}::double precision AND l.lon = ${lon}::double precision)`;
+    }
+  });
+
+  return res.status(204).end();
+}
