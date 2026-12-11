@@ -4,9 +4,8 @@ import { requireAdmin } from '../lib/auth';
 import { db, ready } from '../lib/db';
 import { activeScreen, pingAgents } from '../lib/messages';
 
-const SESSION_MINUTES = 5; // batas otomatis; admin harus mulai lagi bila perlu lebih lama
-
 // Admin: POST {deviceId, action:'start'|'stop'} memulai/menghentikan "lihat layar"; GET ?deviceId= cek sesi aktif.
+// Sesi berjalan sampai admin menekan Hentikan (tidak ada batas waktu otomatis).
 // Frame gambar TIDAK lewat server ini: perangkat -> Supabase Realtime (topik acak sekali pakai) -> browser admin.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!(await requireAdmin(req, res))) return;
@@ -40,9 +39,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const token = randomBytes(24).toString('hex'); // topik tak bisa ditebak; hanya admin & perangkat ini yang tahu
   const who = String((req.headers.authorization || '').toString().startsWith('Basic ')
     ? Buffer.from(String(req.headers.authorization).slice(6), 'base64').toString('utf8').split(':')[0] : '').slice(0, 100);
+  // expires_at jauh ke depan (kolom NOT NULL); sesi nyata dihentikan lewat stopped_at saja
   const [row] = await sql`
     INSERT INTO screen_sessions (device_id, token, requested_by, expires_at)
-    VALUES (${deviceId}, ${token}, ${who}, now() + make_interval(mins => ${SESSION_MINUTES}))
+    VALUES (${deviceId}, ${token}, ${who}, now() + interval '100 years')
     RETURNING id, expires_at`;
   const pushed = await pingAgents(deviceId);
   return res.status(201).json({

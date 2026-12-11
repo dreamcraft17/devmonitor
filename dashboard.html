@@ -707,7 +707,7 @@
     <button type="button" class="btn danger" id="vstop" autofocus>Hentikan</button>
   </div>
   <img id="vimg" alt="Layar staff">
-  <p class="viewer-note">Staff melihat banner merah selama sesi. Auto-stop 5 menit.</p>
+  <p class="viewer-note">Sesi berjalan sampai Anda menekan Hentikan.</p>
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirm-title">
@@ -1184,7 +1184,7 @@ window.addEventListener('beforeunload', () => {
 $('vstart').addEventListener('click', async () => {
   const d = devices.find(x => x.snapshot.deviceId === selected);
   if (!d) return;
-  if (!(await askConfirm('Lihat layar?', 'Staff di ' + d.snapshot.machineName + ' akan melihat banner merah selama sesi.', 'Mulai'))) return;
+  if (!(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + d.snapshot.machineName + '? Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
   $('vstart').disabled = true;
   try {
     const r = await fetch('/api/screen', {
@@ -1215,12 +1215,8 @@ $('vstart').addEventListener('click', async () => {
     };
     ws.onclose = () => { if (vws === ws) $('vstate').textContent = 'Terputus'; };
     const hb = setInterval(() => send('phoenix', 'heartbeat', {}), 25000);
-    const end = new Date(j.expiresAt).getTime();
     vtimer = setInterval(() => {
-      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-      $('vstate').textContent = (vlast && Date.now() - vlast < 8000 ? '● Live' : 'Menunggu…') +
-        ' · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-      if (!left) { clearInterval(hb); vClose(false); }
+      $('vstate').textContent = vlast && Date.now() - vlast < 8000 ? '● Live' : 'Menunggu…';
     }, 1000);
     ws.addEventListener('close', () => clearInterval(hb));
   } catch (err) {

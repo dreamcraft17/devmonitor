@@ -30,11 +30,11 @@ export async function pingAgents(deviceId: string | null): Promise<boolean> {
   } catch { return false; }
 }
 
-/** Sesi "lihat layar" yang masih aktif untuk perangkat ini (belum dihentikan dan belum kedaluwarsa). */
+/** Sesi "lihat layar" yang masih aktif untuk perangkat ini (belum dihentikan admin). */
 export async function activeScreen(deviceId: string) {
   const [r] = await db()`
     SELECT id, token, expires_at FROM screen_sessions
-    WHERE device_id = ${deviceId} AND stopped_at IS NULL AND expires_at > now()
+    WHERE device_id = ${deviceId} AND stopped_at IS NULL
     ORDER BY id DESC LIMIT 1`;
   return r ? { sessionId: Number(r.id), topic: `screen-${r.token}`, expiresAt: new Date(r.expires_at).toISOString() } : null;
 }
