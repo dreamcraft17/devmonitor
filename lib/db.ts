@@ -43,9 +43,10 @@ export function ready(): Promise<void> {
         email text PRIMARY KEY, password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`;
       // Supabase membuka tabel schema public lewat REST API (anon key). RLS tanpa policy = tertutup untuk anon;
       // koneksi Postgres langsung dari server (role postgres) tetap bisa baca/tulis.
-      await sql`ALTER TABLE devices ENABLE ROW LEVEL SECURITY`;
-      await sql`ALTER TABLE locations ENABLE ROW LEVEL SECURITY`;
-      await sql`ALTER TABLE admin_users ENABLE ROW LEVEL SECURITY`;
+      // Hanya ALTER kalau RLS belum aktif: ALTER butuh lock eksklusif dan bisa membekukan semua request.
+      const off = await sql`SELECT relname FROM pg_class WHERE relname IN ('devices','locations','admin_users')
+        AND relnamespace = 'public'::regnamespace AND NOT relrowsecurity`;
+      for (const r of off) await sql.unsafe(`ALTER TABLE ${r.relname} ENABLE ROW LEVEL SECURITY`);
     })().catch((e) => { _ready = null; throw e; });
   }
   return _ready;
