@@ -36,6 +36,10 @@
   @keyframes pulse { 70% { box-shadow:0 0 0 7px rgba(34,197,94,0) } 100% { box-shadow:0 0 0 0 rgba(34,197,94,0) } }
   #live { padding:0 16px 8px } .chart { margin:6px 0 2px } .chart svg { width:100%; height:64px; display:block; background:#fafbfd; border:1px solid var(--line); border-radius:6px }
   .chart .lbl { display:flex; justify-content:space-between; font-size:12px; color:var(--mute) }
+  .msg { padding:12px 16px } .msg textarea { width:100%; min-height:64px; resize:vertical; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px }
+  .msg .bar { display:flex; gap:8px; align-items:center; margin-top:8px } .msg select { flex:1; padding:7px; border:1px solid var(--line); border-radius:6px; font:inherit; min-width:0 }
+  .msg button { padding:8px 16px; border:0; border-radius:6px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer } .msg button:disabled { opacity:.5; cursor:default }
+  .msg .note { font-size:12px; color:var(--mute); margin-top:6px } #mlist { margin:0; padding:0 16px 12px 16px; list-style:none; max-height:none; overflow:visible } #mlist li { padding:6px 0; border-top:1px solid var(--line); font-size:13px }
   .empty { padding:24px; text-align:center; color:var(--mute) }
 </style>
 </head>
@@ -59,6 +63,19 @@
     <div id="detail">Pilih perangkat di tabel.</div>
     <div id="live"></div>
     <ol id="hist"></ol>
+  </section>
+  <section class="card" style="grid-column:1/-1">
+    <h2>Kirim pesan ke staff</h2>
+    <div class="msg">
+      <textarea id="mtext" maxlength="300" placeholder="Tulis pesan… (muncul di tengah layar staff selama 5 detik)"></textarea>
+      <div class="bar">
+        <select id="mto"><option value="">Semua perangkat</option></select>
+        <span class="stat" id="mcount">0/300</span>
+        <button id="msend">Kirim</button>
+      </div>
+      <div class="note" id="mnote">Pesan sampai saat perangkat melapor berikutnya (maks. ±1 menit). Perangkat yang mati/offline lebih dari 15 menit tidak menerimanya.</div>
+    </div>
+    <ul id="mlist"></ul>
   </section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -266,9 +283,43 @@ async function select(id) {
   map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 11 });
 }
 
+function fillTargets() {
+  const sel = $('mto'), cur = sel.value;
+  const want = ['', ...devices.map(d => d.snapshot.deviceId)];
+  if ([...sel.options].map(o => o.value).join('|') === want.join('|')) return;
+  sel.replaceChildren(el('option', { value: '', textContent: 'Semua perangkat' }),
+    ...devices.map(d => el('option', { value: d.snapshot.deviceId, textContent: d.snapshot.machineName + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '') })));
+  sel.value = want.includes(cur) ? cur : '';
+}
+async function loadMessages() {
+  try {
+    const ms = await api('/api/messages');
+    $('mlist').replaceChildren(...ms.map(m => el('li', {},
+      el('b', { textContent: m.target || 'Semua perangkat' }), el('span', { className: 'stat', textContent: ' · ' + ago(m.createdAt) + ' · ' + (m.delivered ? 'diterima ' + m.delivered + ' perangkat' : (m.expired ? 'tidak sempat terkirim' : 'menunggu perangkat melapor')) }),
+      el('div', { textContent: m.text }))));
+  } catch (e) { console.error(e); }
+}
+$('mtext').oninput = () => { $('mcount').textContent = $('mtext').value.length + '/300'; };
+$('msend').onclick = async () => {
+  const text = $('mtext').value.trim();
+  if (!text) return;
+  const to = $('mto').value;
+  const name = $('mto').selectedOptions[0].textContent;
+  if (!to && !confirm('Kirim pesan ke SEMUA perangkat?')) return;
+  $('msend').disabled = true;
+  try {
+    const r = await fetch('/api/messages', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, deviceId: to || null }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+    $('mtext').value = ''; $('mcount').textContent = '0/300';
+    $('mnote').textContent = 'Terkirim ke antrean untuk: ' + name + '. Muncul di layar saat perangkat melapor berikutnya.';
+    loadMessages();
+  } catch (e) { $('mnote').textContent = 'Gagal mengirim: ' + e.message; }
+  $('msend').disabled = false;
+};
+
 async function refresh() {
   try {
-    devices = await api('/api/devices'); render();
+    devices = await api('/api/devices'); render(); fillTargets(); loadMessages();
     $('livestat').textContent = '● Live · ' + new Date().toLocaleTimeString('id-ID') + '  ';
     if (selected) renderLive();
   } catch (e) { $('livestat').textContent = '○ Gagal memuat · ' + new Date().toLocaleTimeString('id-ID') + '  '; console.error(e); }

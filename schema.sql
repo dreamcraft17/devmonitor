@@ -41,3 +41,15 @@ CREATE TABLE IF NOT EXISTS metrics (
   PRIMARY KEY (device_id, ts)
 );
 ALTER TABLE metrics ENABLE ROW LEVEL SECURITY;
+
+-- Pesan dari admin ke staff (device_id NULL = semua perangkat). Terkirim lewat respons POST /api/snapshots.
+CREATE TABLE IF NOT EXISTS messages (
+  id bigserial PRIMARY KEY, text text NOT NULL, device_id text,
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS message_deliveries (
+  message_id bigint NOT NULL, device_id text NOT NULL, delivered_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (message_id, device_id)
+);
+ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE message_deliveries ENABLE ROW LEVEL SECURITY;
