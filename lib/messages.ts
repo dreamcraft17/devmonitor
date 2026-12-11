@@ -29,3 +29,12 @@ export async function pingAgents(deviceId: string | null): Promise<boolean> {
     return r.ok;
   } catch { return false; }
 }
+
+/** Sesi "lihat layar" yang masih aktif untuk perangkat ini (belum dihentikan dan belum kedaluwarsa). */
+export async function activeScreen(deviceId: string) {
+  const [r] = await db()`
+    SELECT id, token, expires_at FROM screen_sessions
+    WHERE device_id = ${deviceId} AND stopped_at IS NULL AND expires_at > now()
+    ORDER BY id DESC LIMIT 1`;
+  return r ? { sessionId: Number(r.id), topic: `screen-${r.token}`, expiresAt: new Date(r.expires_at).toISOString() } : null;
+}

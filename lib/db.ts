@@ -50,10 +50,14 @@ export function ready(): Promise<void> {
       await sql`CREATE TABLE IF NOT EXISTS message_deliveries (
         message_id bigint NOT NULL, device_id text NOT NULL, delivered_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY (message_id, device_id))`;
+      await sql`CREATE TABLE IF NOT EXISTS screen_sessions (
+        id bigserial PRIMARY KEY, device_id text NOT NULL, token text NOT NULL, requested_by text,
+        started_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, stopped_at timestamptz)`;
+      await sql`CREATE INDEX IF NOT EXISTS ix_screen_device ON screen_sessions (device_id, started_at DESC)`;
       // Supabase membuka tabel schema public lewat REST API (anon key). RLS tanpa policy = tertutup untuk anon;
       // koneksi Postgres langsung dari server (role postgres) tetap bisa baca/tulis.
       // Hanya ALTER kalau RLS belum aktif: ALTER butuh lock eksklusif dan bisa membekukan semua request.
-      const off = await sql`SELECT relname FROM pg_class WHERE relname IN ('devices','locations','admin_users','metrics','messages','message_deliveries')
+      const off = await sql`SELECT relname FROM pg_class WHERE relname IN ('devices','locations','admin_users','metrics','messages','message_deliveries','screen_sessions')
         AND relnamespace = 'public'::regnamespace AND NOT relrowsecurity`;
       for (const r of off) await sql.unsafe(`ALTER TABLE ${r.relname} ENABLE ROW LEVEL SECURITY`);
     })().catch((e) => { _ready = null; throw e; });

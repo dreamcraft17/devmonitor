@@ -40,6 +40,12 @@
   .msg .bar { display:flex; gap:8px; align-items:center; margin-top:8px } .msg select { flex:1; padding:7px; border:1px solid var(--line); border-radius:6px; font:inherit; min-width:0 }
   .msg button { padding:8px 16px; border:0; border-radius:6px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer } .msg button:disabled { opacity:.5; cursor:default }
   .msg .note { font-size:12px; color:var(--mute); margin-top:6px } #mlist { margin:0; padding:0 16px 12px 16px; list-style:none; max-height:none; overflow:visible } #mlist li { padding:6px 0; border-top:1px solid var(--line); font-size:13px }
+  .vbtn { margin:0 16px 10px; padding:7px 14px; border:0; border-radius:6px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer } .vbtn:disabled { opacity:.5; cursor:default }
+  #viewer { position:fixed; inset:0; background:rgba(10,14,22,.82); display:none; align-items:center; justify-content:center; z-index:1000; padding:20px }
+  #viewer.on { display:flex } #vbox { background:#111827; color:#e5e7eb; border-radius:10px; max-width:96vw; max-height:96vh; display:flex; flex-direction:column; overflow:hidden }
+  #vbar { display:flex; gap:12px; align-items:center; padding:10px 14px; font-size:13px } #vbar b { flex:1 } #vbar button { padding:6px 12px; border:0; border-radius:6px; background:#b42318; color:#fff; font-weight:600; cursor:pointer }
+  #vimg { display:block; max-width:96vw; max-height:calc(96vh - 90px); background:#000; min-height:200px; min-width:320px }
+  #vnote { padding:8px 14px; font-size:12px; color:#9ca3af }
   .empty { padding:24px; text-align:center; color:var(--mute) }
 </style>
 </head>
@@ -62,6 +68,7 @@
     <div id="map"></div>
     <div id="detail">Pilih perangkat di tabel.</div>
     <div id="live"></div>
+    <button class="vbtn" id="vstart" hidden>Lihat layar</button>
     <ol id="hist"></ol>
   </section>
   <section class="card" style="grid-column:1/-1">
@@ -78,6 +85,11 @@
     <ul id="mlist"></ul>
   </section>
 </main>
+<div id="viewer"><div id="vbox">
+  <div id="vbar"><b id="vtitle"></b><span id="vstate"></span><button id="vstop">Hentikan</button></div>
+  <img id="vimg" alt="Layar staff">
+  <div id="vnote">Staff melihat banner merah di layarnya selama sesi ini. Sesi berhenti otomatis setelah 5 menit.</div>
+</div></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const OFFLINE_NOTE = true;
@@ -260,6 +272,9 @@ function render() {
   $('stat').replaceChildren(el('b', { textContent: devices.length }), ' perangkat · ', el('b', { textContent: off }), ' offline · ', el('b', { textContent: risk }), ' perlu perhatian');
 }
 
+function gmapsLink(l) {
+  return el('a', { href: `https://www.google.com/maps/search/?api=1&query=${Number(l.lat)},${Number(l.lon)}`, target: '_blank', rel: 'noopener noreferrer', textContent: 'Buka di Google Maps' });
+}
 async function select(id) {
   selected = id;
   render();
@@ -268,8 +283,9 @@ async function select(id) {
   layer.clearLayers();
   const hist = $('hist'); hist.replaceChildren();
   $('detail').replaceChildren(el('b', { textContent: d.snapshot.machineName }),
-    ` — ${locs.length} catatan lokasi` + '');
+    ` — ${locs.length} catatan lokasi`, ...(locs.length ? [' · ', gmapsLink(locs[0])] : []));
   renderLive();
+  $('vstart').hidden = false;
   if (!locs.length) return;
   const pts = locs.map(l => [l.lat, l.lon]);
   L.polyline(pts, { color: '#2457d6', weight: 2, opacity: .5, dashArray: '4 6' }).addTo(layer);
@@ -277,8 +293,8 @@ async function select(id) {
     const label = [l.city, l.region, l.country].filter(Boolean).join(', ') || 'tidak diketahui';
     const when = new Date(l.collectedAt).toLocaleString('id-ID');
     L.circleMarker([l.lat, l.lon], { radius: i === 0 ? 9 : 5, color: i === 0 ? '#b42318' : '#2457d6', fillOpacity: .8 })
-      .bindPopup(`${label}<br>${when}`.replace(/</g, '&lt;').replace(/&lt;br>/, '<br>')).addTo(layer);
-    hist.append(el('li', { textContent: `${when} — ${label}${l.publicIp ? ' (' + l.publicIp + ')' : ''}` }));
+      .bindPopup(el('div', {}, label, el('br'), when, el('br'), gmapsLink(l))).addTo(layer);
+    hist.append(el('li', {}, `${when} — ${label}${l.publicIp ? ' (' + l.publicIp + ')' : ''} · `, gmapsLink(l)));
   });
   map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 11 });
 }
@@ -317,6 +333,49 @@ $('msend').onclick = async () => {
     loadMessages();
   } catch (e) { $('mnote').textContent = 'Gagal mengirim: ' + e.message; }
   $('msend').disabled = false;
+};
+
+// ---- Lihat layar: frame datang langsung dari perangkat lewat Supabase Realtime (topik acak per sesi) ----
+let vws = null, vdev = null, vtimer = null, vlast = 0;
+function vClose(notify) {
+  if (vws) { try { vws.close(); } catch {} vws = null; }
+  clearInterval(vtimer); $('viewer').classList.remove('on'); $('vimg').removeAttribute('src');
+  if (notify && vdev) fetch('/api/screen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: vdev, action: 'stop' }) }).catch(() => {});
+  vdev = null;
+}
+$('vstop').onclick = () => vClose(true);
+$('viewer').onclick = e => { if (e.target === $('viewer')) vClose(true); };
+window.addEventListener('beforeunload', () => { if (vdev) navigator.sendBeacon && fetch('/api/screen', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: vdev, action: 'stop' }) }); });
+$('vstart').onclick = async () => {
+  const d = devices.find(x => x.snapshot.deviceId === selected); if (!d) return;
+  if (!confirm('Lihat layar ' + d.snapshot.machineName + '?\nStaff akan melihat banner merah "IT sedang melihat layar Anda" selama sesi.')) return;
+  $('vstart').disabled = true;
+  try {
+    const r = await fetch('/api/screen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: d.snapshot.deviceId, action: 'start' }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
+    vdev = d.snapshot.deviceId; vlast = 0;
+    $('vtitle').textContent = d.snapshot.machineName + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '');
+    $('vstate').textContent = 'Menunggu perangkat…'; $('viewer').classList.add('on');
+    const ws = vws = new WebSocket(j.realtimeUrl.replace(/\/$/, '').replace('https://', 'wss://') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(j.realtimeKey) + '&vsn=1.0.0');
+    let n = 0; const send = (topic, event, payload) => ws.readyState === 1 && ws.send(JSON.stringify({ topic, event, payload, ref: String(++n) }));
+    ws.onopen = () => send('realtime:' + j.topic, 'phx_join', { config: { broadcast: { self: false, ack: false }, presence: { enabled: false }, private: false } });
+    ws.onmessage = ev => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.event === 'broadcast' && m.payload && m.payload.event === 'frame' && m.payload.payload && m.payload.payload.img) {
+        $('vimg').src = 'data:image/jpeg;base64,' + m.payload.payload.img; vlast = Date.now();
+      }
+    };
+    ws.onclose = () => { if (vws === ws) $('vstate').textContent = 'Koneksi terputus'; };
+    const hb = setInterval(() => send('phoenix', 'heartbeat', {}), 25000);
+    const end = new Date(j.expiresAt).getTime();
+    vtimer = setInterval(() => {
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+      $('vstate').textContent = (vlast && Date.now() - vlast < 8000 ? '● Live' : 'Menunggu frame…') + ' · sisa ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+      if (!left) { clearInterval(hb); vClose(false); }
+    }, 1000);
+    ws.addEventListener('close', () => clearInterval(hb));
+  } catch (e) { alert('Gagal memulai: ' + e.message); vClose(false); }
+  $('vstart').disabled = false;
 };
 
 async function refresh() {
