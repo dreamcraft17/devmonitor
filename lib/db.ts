@@ -25,7 +25,10 @@ export function db() {
   if (!_sql) {
     _sql = postgres(url, {
       max: 1,
-      idle_timeout: 20,
+      // idle_timeout dimatikan (0): instance serverless bisa dibekukan lalu dibangunkan lagi
+      // tepat saat timer idle_timeout ini mau menembak, membunuh koneksi di tengah query baru
+      // (CONNECTION_DESTROYED). Recycle koneksi basi sudah ditangani manual lewat STALE_MS di atas.
+      idle_timeout: 0,
       connect_timeout: 10,
       ...(isSupabase ? { ssl: 'require' as const } : {}),
       ...(isTxPooler ? { prepare: false } : {}),
