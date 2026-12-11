@@ -3,106 +3,785 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Device Monitor — Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-  :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2230; --mute:#6b7385; --line:#e3e6ec; --ok:#17803d; --bad:#b42318; --warn:#b45309; --accent:#2457d6; }
-  * { box-sizing:border-box }
-  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink) }
-  header { display:flex; align-items:center; gap:16px; padding:14px 24px; background:var(--card); border-bottom:1px solid var(--line) }
-  header h1 { font-size:16px; margin:0; flex:1 }
-  .stat { color:var(--mute) } .stat b { color:var(--ink) }
-  main { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:16px; padding:16px 24px }
-  @media (max-width:1000px){ main{grid-template-columns:1fr} }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden }
-  .card h2 { font-size:13px; margin:0; padding:12px 16px; border-bottom:1px solid var(--line); color:var(--mute); text-transform:uppercase; letter-spacing:.04em }
-  table { width:100%; border-collapse:collapse }
-  th,td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:middle }
-  th { font-size:12px; color:var(--mute); font-weight:600 }
-  tbody tr { cursor:pointer } tbody tr:hover { background:#f0f3fa } tbody tr.sel { background:#e6edfc }
-  .badge { display:inline-block; padding:1px 7px; border-radius:99px; font-size:11px; font-weight:600; margin:1px 2px 1px 0 }
-  .b-ok { background:#e3f4e9; color:var(--ok) } .b-bad { background:#fde8e6; color:var(--bad) } .b-na { background:#eceef2; color:var(--mute) }
-  .b-off { background:#fdf0dc; color:var(--warn) }
-  #map { height:380px } 
-  #detail { padding:12px 16px; color:var(--mute) } #detail b { color:var(--ink) }
-  ol { margin:0; padding:0 16px 12px 36px; max-height:200px; overflow:auto } ol li { padding:2px 0 }
-  .meter { display:inline-block; width:64px; height:7px; background:#e8ebf1; border-radius:4px; vertical-align:middle; overflow:hidden; margin-right:6px }
-  .meter i { display:block; height:100%; background:var(--ok) } .meter.w i { background:#d97706 } .meter.c i { background:var(--bad) }
-  .b-warn { background:#fdf0dc; color:var(--warn) }
-  .mrow { display:grid; grid-template-columns:90px 1fr; gap:4px 10px; padding:4px 0; align-items:center }
-  .issues { margin:8px 0 0; padding:0 0 0 18px; max-height:none; overflow:visible } .issues .c { color:var(--bad) } .issues .w { color:var(--warn) }
-  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; background:#b8beca }
-  .dot.on { background:#22c55e; box-shadow:0 0 0 0 rgba(34,197,94,.6); animation:pulse 2s infinite } .dot.lag { background:#f59e0b }
-  @keyframes pulse { 70% { box-shadow:0 0 0 7px rgba(34,197,94,0) } 100% { box-shadow:0 0 0 0 rgba(34,197,94,0) } }
-  #live { padding:0 16px 8px } .chart { margin:6px 0 2px } .chart svg { width:100%; height:64px; display:block; background:#fafbfd; border:1px solid var(--line); border-radius:6px }
-  .chart .lbl { display:flex; justify-content:space-between; font-size:12px; color:var(--mute) }
-  .msg { padding:12px 16px } .msg textarea { width:100%; min-height:64px; resize:vertical; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px }
-  .msg .bar { display:flex; gap:8px; align-items:center; margin-top:8px } .msg select { flex:1; padding:7px; border:1px solid var(--line); border-radius:6px; font:inherit; min-width:0 }
-  .msg button { padding:8px 16px; border:0; border-radius:6px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer } .msg button:disabled { opacity:.5; cursor:default }
-  .msg .note { font-size:12px; color:var(--mute); margin-top:6px } #mlist { margin:0; padding:0 16px 12px 16px; list-style:none; max-height:none; overflow:visible } #mlist li { padding:6px 0; border-top:1px solid var(--line); font-size:13px }
-  .vbtn { margin:0 16px 10px; padding:7px 14px; border:0; border-radius:6px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer } .vbtn:disabled { opacity:.5; cursor:default }
-  #viewer { position:fixed; inset:0; background:rgba(10,14,22,.82); display:none; align-items:center; justify-content:center; z-index:1000; padding:20px }
-  #viewer.on { display:flex } #vbox { background:#111827; color:#e5e7eb; border-radius:10px; max-width:96vw; max-height:96vh; display:flex; flex-direction:column; overflow:hidden }
-  #vbar { display:flex; gap:12px; align-items:center; padding:10px 14px; font-size:13px } #vbar b { flex:1 } #vbar button { padding:6px 12px; border:0; border-radius:6px; background:#b42318; color:#fff; font-weight:600; cursor:pointer }
-  #vimg { display:block; max-width:96vw; max-height:calc(96vh - 90px); background:#000; min-height:200px; min-width:320px }
-  #vnote { padding:8px 14px; font-size:12px; color:#9ca3af }
-  .empty { padding:24px; text-align:center; color:var(--mute) }
+  :root {
+    color-scheme: light dark;
+    --ink-l: #14201c;
+    --ink-d: #e6efe9;
+    --mute-l: #5a6b64;
+    --mute-d: #9bb0a6;
+    --bg-l: #eef3f0;
+    --bg-d: #0c1210;
+    --panel-l: #f7faf8;
+    --panel-d: #141b18;
+    --line-l: #c9d5ce;
+    --line-d: #2a3832;
+    --accent-l: #0f6e5c;
+    --accent-d: #3dcaad;
+    --ok-l: #157a45;
+    --ok-d: #4ade80;
+    --warn-l: #9a6700;
+    --warn-d: #f0b429;
+    --bad-l: #b42318;
+    --bad-d: #f87171;
+    --map-l: #d7e4dc;
+    --map-d: #1a2420;
+
+    --ink: light-dark(var(--ink-l), var(--ink-d));
+    --mute: light-dark(var(--mute-l), var(--mute-d));
+    --bg: light-dark(var(--bg-l), var(--bg-d));
+    --panel: light-dark(var(--panel-l), var(--panel-d));
+    --line: light-dark(var(--line-l), var(--line-d));
+    --accent: light-dark(var(--accent-l), var(--accent-d));
+    --ok: light-dark(var(--ok-l), var(--ok-d));
+    --warn: light-dark(var(--warn-l), var(--warn-d));
+    --bad: light-dark(var(--bad-l), var(--bad-d));
+    --map-bg: light-dark(var(--map-l), var(--map-d));
+    --shade: light-dark(rgba(20, 32, 28, 0.06), rgba(0, 0, 0, 0.35));
+    --focus: light-dark(#0f6e5c, #3dcaad);
+    --font: "Outfit", ui-sans-serif, system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --radius: 12px;
+    accent-color: var(--accent);
+    scrollbar-color: light-dark(#7a8f85, #5a7066) transparent;
+  }
+
+  * { box-sizing: border-box }
+  html { height: 100% }
+  body {
+    margin: 0;
+    min-height: 100%;
+    font: 14px/1.45 var(--font);
+    color: var(--ink);
+    background:
+      radial-gradient(900px 480px at 8% -10%, light-dark(#cfe8dc, #16352c), transparent 60%),
+      radial-gradient(700px 420px at 100% 0%, light-dark(#d9e7ef, #142028), transparent 55%),
+      linear-gradient(180deg, light-dark(#f4f7f5, #0e1412), var(--bg));
+    background-attachment: fixed;
+  }
+
+  a { color: var(--accent) }
+  button, input, select, textarea { font: inherit; color: inherit }
+  button { cursor: pointer }
+  button:disabled { opacity: .5; cursor: default }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .shell {
+    width: min(1440px, 100%);
+    margin-inline: auto;
+    padding: 18px 20px 32px;
+    display: grid;
+    gap: 16px;
+  }
+
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 20px;
+    padding: 14px 18px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: color-mix(in oklab, var(--panel) 88%, transparent);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 1px 0 var(--shade);
+  }
+  .brand {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .brand-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: clamp(1.15rem, 1.8vw, 1.45rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    margin: 0;
+  }
+  .brand-mark::before {
+    content: "";
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 28%, transparent);
+  }
+  .brand p {
+    margin: 0;
+    color: var(--mute);
+    font-size: 12px;
+  }
+  .live {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: auto;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--mute);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .live[data-ok="1"] { color: var(--ok) }
+  .live[data-ok="0"] { color: var(--bad) }
+  .pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .live[data-ok="1"] .pulse {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: pulse 2s ease-out infinite;
+    }
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 55%, transparent) }
+    100% { box-shadow: 0 0 0 8px transparent }
+  }
+
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 820px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  }
+  .kpi {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    transition: border-color .2s ease, transform .2s ease;
+  }
+  .kpi:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)) }
+  @media (prefers-reduced-motion: no-preference) {
+    .kpi:hover { transform: translateY(-1px) }
+  }
+  .kpi span {
+    color: var(--mute);
+    font-size: 12px;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .kpi strong {
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi[data-tone="ok"] strong { color: var(--ok) }
+  .kpi[data-tone="warn"] strong { color: var(--warn) }
+  .kpi[data-tone="bad"] strong { color: var(--bad) }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(300px, .95fr);
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1100px) {
+    .workspace { grid-template-columns: 1fr }
+  }
+
+  .panel {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    overflow: clip;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-width: 0;
+  }
+  .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in oklab, var(--panel) 80%, var(--bg));
+  }
+  .panel-head h2 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--mute);
+  }
+  .panel-head .grow { flex: 1; min-width: 8rem }
+  .search {
+    width: min(100%, 240px);
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+  }
+  .search::placeholder { color: var(--mute) }
+
+  .table-wrap {
+    overflow: auto;
+    max-block-size: min(640px, 70vh);
+    container-type: inline-size;
+  }
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    --label-2: "Pengguna";
+    --label-3: "OS";
+    --label-4: "Kesehatan";
+    --label-5: "CPU";
+    --label-6: "RAM";
+    --label-7: "Disk";
+    --label-8: "Keamanan";
+    --label-9: "Status";
+  }
+  caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  th, td {
+    text-align: start;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+  thead th {
+    font-size: 11px;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--mute);
+    font-weight: 600;
+    background: color-mix(in oklab, var(--panel) 92%, var(--bg));
+  }
+  tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--panel);
+    font-weight: 600;
+    text-align: start;
+  }
+  tbody tr {
+    cursor: pointer;
+    transition: background-color .15s ease;
+  }
+  tbody tr:hover { background: color-mix(in oklab, var(--accent) 8%, transparent) }
+  tbody tr:hover th { background: color-mix(in oklab, var(--panel) 85%, var(--accent)) }
+  tbody tr.sel {
+    background: color-mix(in oklab, var(--accent) 14%, transparent);
+  }
+  tbody tr.sel th {
+    background: color-mix(in oklab, var(--panel) 70%, var(--accent));
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .machine { display: grid; gap: 2px }
+  .machine small { color: var(--mute); font-weight: 400; font-size: 12px }
+
+  @container (width < 720px) {
+    table, thead, tbody, tr, th, td { display: block }
+    thead { display: none }
+    tbody th {
+      position: sticky;
+      inset-block-start: 0;
+      inset-inline-start: auto;
+      z-index: 2;
+      border-bottom: 0;
+      padding-block-end: 4px;
+    }
+    tbody tr {
+      margin: 10px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: clip;
+      background: var(--panel);
+    }
+    tbody tr.sel { box-shadow: inset 0 0 0 1px var(--accent) }
+    td {
+      display: grid;
+      grid-template-columns: 7.5rem 1fr;
+      gap: 8px;
+      white-space: normal;
+      border-bottom: 0;
+      padding-block: 6px;
+    }
+    td:nth-child(2)::before { content: var(--label-2) }
+    td:nth-child(3)::before { content: var(--label-3) }
+    td:nth-child(4)::before { content: var(--label-4) }
+    td:nth-child(5)::before { content: var(--label-5) }
+    td:nth-child(6)::before { content: var(--label-6) }
+    td:nth-child(7)::before { content: var(--label-7) }
+    td:nth-child(8)::before { content: var(--label-8) }
+    td:nth-child(9)::before { content: var(--label-9) }
+    td::before {
+      color: var(--mute);
+      font-size: 11px;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    margin: 1px 3px 1px 0;
+    border: 1px solid transparent;
+  }
+  .b-ok { background: color-mix(in oklab, var(--ok) 16%, transparent); color: var(--ok); border-color: color-mix(in oklab, var(--ok) 28%, transparent) }
+  .b-bad { background: color-mix(in oklab, var(--bad) 16%, transparent); color: var(--bad); border-color: color-mix(in oklab, var(--bad) 28%, transparent) }
+  .b-warn, .b-off { background: color-mix(in oklab, var(--warn) 16%, transparent); color: var(--warn); border-color: color-mix(in oklab, var(--warn) 28%, transparent) }
+  .b-na { background: color-mix(in oklab, var(--mute) 14%, transparent); color: var(--mute); border-color: var(--line) }
+
+  .meter {
+    display: inline-block;
+    width: 56px;
+    height: 7px;
+    background: color-mix(in oklab, var(--mute) 18%, transparent);
+    border-radius: 4px;
+    vertical-align: middle;
+    overflow: hidden;
+    margin-inline-end: 6px;
+  }
+  .meter i { display: block; height: 100%; background: var(--ok) }
+  .meter.w i { background: var(--warn) }
+  .meter.c i { background: var(--bad) }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-inline-end: 6px;
+    background: color-mix(in oklab, var(--mute) 55%, transparent);
+    vertical-align: middle;
+  }
+  .dot.on { background: var(--ok) }
+  .dot.lag { background: var(--warn) }
+  .dot.on {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: pulse 2s ease-out infinite;
+    }
+  }
+
+  .inspector { position: sticky; top: 12px }
+  .map-shell {
+    position: relative;
+    background: var(--map-bg);
+  }
+  #map {
+    height: 280px;
+    background: var(--map-bg);
+  }
+  .map-shell::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 28px;
+    pointer-events: none;
+    background: linear-gradient(transparent, var(--panel));
+  }
+  .detail {
+    padding: 14px 16px;
+    display: grid;
+    gap: 12px;
+  }
+  .detail-title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: baseline;
+    color: var(--mute);
+  }
+  .detail-title b { color: var(--ink); font-size: 1.05rem }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-weight: 600;
+    background: var(--accent);
+    color: light-dark(#fff, #06241d);
+  }
+  .btn:hover { filter: brightness(1.05) }
+  .btn.secondary {
+    background: transparent;
+    border-color: var(--line);
+    color: var(--ink);
+  }
+  .btn.danger {
+    background: var(--bad);
+    color: #fff;
+  }
+  .mrow {
+    display: grid;
+    grid-template-columns: 88px 1fr;
+    gap: 4px 10px;
+    padding: 4px 0;
+    align-items: center;
+  }
+  .mrow > span:first-child { color: var(--mute); font-size: 12px }
+  .issues {
+    margin: 8px 0 0;
+    padding: 0 0 0 18px;
+  }
+  .issues .c { color: var(--bad) }
+  .issues .w { color: var(--warn) }
+  .section-label {
+    margin: 4px 0 0;
+    font-size: 12px;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--mute);
+    font-weight: 600;
+  }
+  .chart { margin: 6px 0 2px }
+  .chart svg {
+    width: 100%;
+    height: 64px;
+    display: block;
+    background: color-mix(in oklab, var(--bg) 70%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .chart .lbl {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--mute);
+    margin-bottom: 4px;
+  }
+  .chart .lbl b { color: var(--ink); font-family: var(--mono) }
+  #hist {
+    margin: 0;
+    padding: 0 0 0 18px;
+    max-height: 160px;
+    overflow: auto;
+    color: var(--mute);
+  }
+  #hist li { padding: 3px 0 }
+
+  .compose {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
+    gap: 0;
+  }
+  @media (max-width: 900px) {
+    .compose { grid-template-columns: 1fr }
+  }
+  .msg {
+    padding: 16px;
+    display: grid;
+    gap: 10px;
+    border-inline-end: 1px solid var(--line);
+  }
+  @media (max-width: 900px) {
+    .msg { border-inline-end: 0; border-bottom: 1px solid var(--line) }
+  }
+  .msg textarea {
+    width: 100%;
+    min-height: 96px;
+    resize: vertical;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    field-sizing: content;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .bar select {
+    flex: 1;
+    min-width: 12rem;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+  }
+  .count {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--mute);
+  }
+  .note {
+    font-size: 12px;
+    color: var(--mute);
+  }
+  #mlist {
+    margin: 0;
+    padding: 8px 16px 16px;
+    list-style: none;
+    max-height: 280px;
+    overflow: auto;
+  }
+  #mlist li {
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+  #mlist li:first-child { border-top: 0 }
+  #mlist .meta { color: var(--mute); font-size: 12px }
+
+  .empty {
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--mute);
+  }
+  .empty strong {
+    display: block;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+
+  dialog {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 0;
+    background: var(--panel);
+    color: var(--ink);
+    max-width: min(920px, calc(100vw - 24px));
+    width: min(920px, calc(100vw - 24px));
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+  }
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    background: color-mix(in oklab, #07110e 72%, transparent);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog[open] {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: dialog-in .18s ease-out;
+    }
+  }
+  @keyframes dialog-in {
+    from { opacity: 0; transform: translateY(8px) scale(.98) }
+    to { opacity: 1; transform: none }
+  }
+  .dlg-head, .dlg-foot {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  .dlg-head {
+    border-bottom: 1px solid var(--line);
+  }
+  .dlg-head h1 {
+    margin: 0;
+    flex: 1;
+    font-size: 1rem;
+    letter-spacing: -0.02em;
+  }
+  .dlg-body { padding: 16px; display: grid; gap: 12px }
+  .dlg-foot {
+    border-top: 1px solid var(--line);
+    justify-content: flex-end;
+  }
+  #vimg {
+    display: block;
+    width: 100%;
+    max-height: min(70vh, 720px);
+    object-fit: contain;
+    background: #000;
+    min-height: 220px;
+  }
+  .viewer-note {
+    padding: 0 16px 14px;
+    font-size: 12px;
+    color: var(--mute);
+  }
+  #vstate {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--mute);
+  }
+
+  .leaflet-container { font: inherit; background: var(--map-bg) }
 </style>
 </head>
 <body>
-<header>
-  <h1>Internal Device Monitor — Admin</h1>
-  <span class="stat" id="livestat"></span><span class="stat" id="stat"></span>
-</header>
-<main>
-  <section class="card">
-    <h2>Perangkat</h2>
-    <table>
-      <thead><tr><th>Nama</th><th>Pengguna</th><th>OS</th><th>Kesehatan</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Keamanan</th><th>Terakhir terlihat</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-    <div class="empty" id="empty" hidden>Belum ada perangkat yang melapor.</div>
-  </section>
-  <section class="card">
-    <h2>Lokasi (perkiraan dari IP publik, setingkat kota)</h2>
-    <div id="map"></div>
-    <div id="detail">Pilih perangkat di tabel.</div>
-    <div id="live"></div>
-    <button class="vbtn" id="vstart" hidden>Lihat layar</button>
-    <ol id="hist"></ol>
-  </section>
-  <section class="card" style="grid-column:1/-1">
-    <h2>Kirim pesan ke staff</h2>
-    <div class="msg">
-      <textarea id="mtext" maxlength="300" placeholder="Tulis pesan… (muncul di tengah layar staff selama 5 detik)"></textarea>
-      <div class="bar">
-        <select id="mto"><option value="">Semua perangkat</option></select>
-        <span class="stat" id="mcount">0/300</span>
-        <button id="msend">Kirim</button>
-      </div>
-      <div class="note" id="mnote">Pesan langsung tampil di layar perangkat yang online (hitungan detik). Perangkat yang mati/offline lebih dari 15 menit tidak menerimanya.</div>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <h1 class="brand-mark">Device Monitor</h1>
+      <p>Konsol admin fleets — kesehatan, lokasi, pesan, layar</p>
     </div>
-    <ul id="mlist"></ul>
+    <div class="live" id="livestat" data-ok="0" aria-live="polite">
+      <span class="pulse" aria-hidden="true"></span>
+      <span id="livetext">Menunggu data…</span>
+    </div>
+  </header>
+
+  <section class="kpis" aria-label="Ringkasan fleets">
+    <div class="kpi"><span>Perangkat</span><strong id="kpi-total">0</strong></div>
+    <div class="kpi" data-tone="ok"><span>Online</span><strong id="kpi-online">0</strong></div>
+    <div class="kpi" data-tone="bad"><span>Offline</span><strong id="kpi-offline">0</strong></div>
+    <div class="kpi" data-tone="warn"><span>Perlu perhatian</span><strong id="kpi-risk">0</strong></div>
   </section>
-</main>
-<div id="viewer"><div id="vbox">
-  <div id="vbar"><b id="vtitle"></b><span id="vstate"></span><button id="vstop">Hentikan</button></div>
+
+  <div class="workspace">
+    <section class="panel" aria-labelledby="devices-title">
+      <div class="panel-head">
+        <h2 id="devices-title">Perangkat</h2>
+        <div class="grow"></div>
+        <label class="visually-hidden" for="q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Cari perangkat</label>
+        <input class="search" id="q" type="search" placeholder="Cari nama, user, OS…" autocomplete="off">
+      </div>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="devices-caption">
+        <table>
+          <caption id="devices-caption">Daftar perangkat yang melapor</caption>
+          <thead>
+            <tr>
+              <th scope="col">Nama</th>
+              <th scope="col">Pengguna</th>
+              <th scope="col">OS</th>
+              <th scope="col">Kesehatan</th>
+              <th scope="col">CPU</th>
+              <th scope="col">RAM</th>
+              <th scope="col">Disk</th>
+              <th scope="col">Keamanan</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="empty" hidden>
+          <strong>Belum ada perangkat</strong>
+          Belum ada agent yang melapor ke server ini.
+        </div>
+        <div class="empty" id="nofilt" hidden>
+          <strong>Tidak cocok</strong>
+          Tidak ada perangkat yang cocok dengan pencarian.
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel inspector" aria-labelledby="inspect-title">
+      <div class="panel-head">
+        <h2 id="inspect-title">Inspector</h2>
+      </div>
+      <div class="map-shell"><div id="map" role="img" aria-label="Peta lokasi perangkat"></div></div>
+      <div class="detail">
+        <div class="detail-title" id="detail">Pilih perangkat di tabel untuk melihat lokasi dan kesehatan.</div>
+        <div class="actions">
+          <button type="button" class="btn" id="vstart" hidden>Lihat layar</button>
+        </div>
+        <div id="live"></div>
+        <h3 class="section-label" id="hist-label" hidden>Riwayat lokasi</h3>
+        <ol id="hist" aria-labelledby="hist-label"></ol>
+      </div>
+    </aside>
+  </div>
+
+  <section class="panel" aria-labelledby="msg-title">
+    <div class="panel-head">
+      <h2 id="msg-title">Kirim pesan ke staff</h2>
+    </div>
+    <div class="compose">
+      <form class="msg" id="mform">
+        <textarea id="mtext" maxlength="300" placeholder="Tulis pesan… (muncul di tengah layar staff selama 5 detik)" required></textarea>
+        <div class="bar">
+          <select id="mto" aria-label="Target perangkat">
+            <option value="">Semua perangkat</option>
+          </select>
+          <span class="count" id="mcount">0/300</span>
+          <button type="submit" class="btn" id="msend">Kirim</button>
+        </div>
+        <p class="note" id="mnote">Pesan langsung tampil di layar perangkat yang online. Perangkat offline lebih dari 15 menit tidak menerimanya.</p>
+      </form>
+      <ul id="mlist" aria-label="Riwayat pesan"></ul>
+    </div>
+  </section>
+</div>
+
+<dialog id="viewer" aria-labelledby="vtitle" closedby="any">
+  <div class="dlg-head">
+    <h1 id="vtitle">Layar perangkat</h1>
+    <span id="vstate"></span>
+    <button type="button" class="btn danger" id="vstop" autofocus>Hentikan</button>
+  </div>
   <img id="vimg" alt="Layar staff">
-  <div id="vnote">Staff melihat banner merah di layarnya selama sesi ini. Sesi berhenti otomatis setelah 5 menit.</div>
-</div></div>
+  <p class="viewer-note">Staff melihat banner merah di layarnya selama sesi ini. Sesi berhenti otomatis setelah 5 menit.</p>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <div class="dlg-head">
+      <h1 id="confirm-title">Konfirmasi</h1>
+    </div>
+    <div class="dlg-body">
+      <p id="confirm-body"></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="submit" class="btn secondary" value="cancel" autofocus>Batal</button>
+      <button type="submit" class="btn" value="ok" id="confirm-ok">Lanjut</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-const OFFLINE_NOTE = true;
 const $ = id => document.getElementById(id);
-const map = L.map('map').setView([-2.5, 118], 4);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(map);
+const map = L.map('map', { zoomControl: true, attributionControl: true }).setView([-2.5, 118], 4);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18,
+  attribution: '&copy; OpenStreetMap'
+}).addTo(map);
 const layer = L.layerGroup().addTo(map);
-let devices = [], selected = null;
+let devices = [], selected = null, query = '';
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   Object.assign(e, props);
-  for (const k of kids) e.append(k);
+  for (const k of kids) if (k != null && k !== false) e.append(k);
   return e;
 }
 function badge(label, v) {
@@ -126,9 +805,10 @@ const ageMs = d => Date.now() - new Date(d.lastSeen);
 const state = d => ageMs(d) < 180e3 ? 'on' : ageMs(d) < 900e3 ? 'lag' : 'off';
 function statusCell(d) {
   const st = state(d);
-  return el('span', {}, el('span', { className: 'dot ' + st }),
+  return el('span', {},
+    el('span', { className: 'dot ' + st, 'aria-hidden': 'true' }),
     el('span', { textContent: st === 'on' ? 'Online' : ago(d.lastSeen) }),
-    st === 'off' ? el('span', { className: 'badge b-off', textContent: 'OFFLINE', style: 'margin-left:6px' }) : '');
+    st === 'off' ? el('span', { className: 'badge b-off', textContent: 'OFFLINE', style: 'margin-left:6px' }) : null);
 }
 const pct = v => v == null ? null : Math.round(v);
 const memUsed = s => s.memory && s.memory.totalMb > 0 ? 100 * (1 - s.memory.freeMb / s.memory.totalMb) : null;
@@ -137,17 +817,17 @@ function diskUsed(s) {
   return d.length ? Math.max(...d) : null;
 }
 function meter(v) {
-  if (v == null) return el('span', { className: 'stat', textContent: '—' });
+  if (v == null) return el('span', { className: 'count', textContent: '—' });
   const c = v >= 90 ? 'c' : v >= 75 ? 'w' : '';
   const i = el('i'); i.style.width = Math.min(100, v) + '%';
-  return el('span', {}, el('span', { className: 'meter ' + c }, i), el('span', { textContent: pct(v) + '%' }));
+  return el('span', {}, el('span', { className: 'meter ' + c, 'aria-hidden': 'true' }, i), el('span', { textContent: pct(v) + '%' }));
 }
-// Daftar masalah kesehatan; level 'c' = kritis, 'w' = peringatan.
+
 function issues(d) {
   const s = d.snapshot, sec = s.security || {}, out = [];
   const add = (l, t) => out.push({ l, t });
   if (state(d) === 'off') add('w', 'Offline sejak ' + new Date(d.lastSeen).toLocaleString('id-ID') + ' (data di bawah adalah yang terakhir diterima)');
-  const cpu = s.cpuPercent, ram = memUsed(s), dk = diskUsed(s);
+  const cpu = s.cpuPercent, ram = memUsed(s);
   if (cpu != null) cpu >= 95 ? add('c', 'CPU ' + pct(cpu) + '% (sangat tinggi)') : cpu >= 85 && add('w', 'CPU ' + pct(cpu) + '% (tinggi)');
   if (ram != null) ram >= 95 ? add('c', 'RAM terpakai ' + pct(ram) + '%') : ram >= 85 && add('w', 'RAM terpakai ' + pct(ram) + '%');
   for (const x of s.disks || []) {
@@ -183,8 +863,8 @@ function healthDetail(d) {
   const s = d.snapshot, box = el('div');
   const row = (k, v) => box.append(el('div', { className: 'mrow' }, el('span', { textContent: k }), v));
   row('CPU', meter(s.cpuPercent));
-  if (s.memory) row('RAM', el('span', {}, meter(memUsed(s)), el('span', { textContent: `${Math.round((s.memory.totalMb - s.memory.freeMb) / 1024 * 10) / 10} / ${Math.round(s.memory.totalMb / 1024 * 10) / 10} GB` })));
-  for (const x of s.disks || []) if (x.totalGb > 0) row('Disk ' + x.name, el('span', {}, meter(100 * (1 - x.freeGb / x.totalGb)), el('span', { textContent: `sisa ${x.freeGb} / ${x.totalGb} GB` })));
+  if (s.memory) row('RAM', el('span', {}, meter(memUsed(s)), ' ', el('span', { textContent: `${Math.round((s.memory.totalMb - s.memory.freeMb) / 1024 * 10) / 10} / ${Math.round(s.memory.totalMb / 1024 * 10) / 10} GB` })));
+  for (const x of s.disks || []) if (x.totalGb > 0) row('Disk ' + x.name, el('span', {}, meter(100 * (1 - x.freeGb / x.totalGb)), ' ', el('span', { textContent: `sisa ${x.freeGb} / ${x.totalGb} GB` })));
   if (s.battery && s.battery.chargePercent != null) row('Baterai', el('span', { textContent: s.battery.chargePercent + '%' + (s.battery.onAcPower ? ' (dicas)' : '') }));
   row('Uptime', el('span', { textContent: fmtUp(s.uptimeSeconds || 0) }));
   row('Agent', el('span', { textContent: 'v' + s.agentVersion + ' · data ' + new Date(s.collectedAt).toLocaleString('id-ID') }));
@@ -200,20 +880,33 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 function chart(title, pts, key, color) {
   const W = 400, H = 64, now = Date.now(), t0 = now - 24 * 3600e3;
   const svg = document.createElementNS(SVGNS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', title + ' 24 jam');
   for (const g of [25, 50, 75]) {
     const l = document.createElementNS(SVGNS, 'line');
-    l.setAttribute('x1', 0); l.setAttribute('x2', W); l.setAttribute('y1', H - g * H / 100); l.setAttribute('y2', H - g * H / 100);
-    l.setAttribute('stroke', '#e3e6ec'); l.setAttribute('stroke-width', 1); svg.append(l);
+    l.setAttribute('x1', 0); l.setAttribute('x2', W);
+    l.setAttribute('y1', H - g * H / 100); l.setAttribute('y2', H - g * H / 100);
+    l.setAttribute('stroke', 'currentColor'); l.setAttribute('stroke-opacity', '.18');
+    l.setAttribute('stroke-width', 1); svg.append(l);
   }
-  // Putus garis bila ada jeda >5 menit (perangkat mati/offline), supaya tidak menyesatkan.
   let seg = [], last = null;
   const flush = () => {
     if (seg.length) {
       const p = document.createElementNS(SVGNS, 'polyline');
-      p.setAttribute('points', seg.join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', color);
-      p.setAttribute('stroke-width', 1.5); p.setAttribute('vector-effect', 'non-scaling-stroke'); svg.append(p);
-      if (seg.length === 1) { const c = document.createElementNS(SVGNS, 'circle'); const [x, y] = seg[0].split(','); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 1.5); c.setAttribute('fill', color); svg.append(c); }
+      p.setAttribute('points', seg.join(' '));
+      p.setAttribute('fill', 'none');
+      p.setAttribute('stroke', color);
+      p.setAttribute('stroke-width', 1.5);
+      p.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.append(p);
+      if (seg.length === 1) {
+        const c = document.createElementNS(SVGNS, 'circle');
+        const [x, y] = seg[0].split(',');
+        c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 1.5); c.setAttribute('fill', color);
+        svg.append(c);
+      }
     }
     seg = [];
   };
@@ -226,19 +919,24 @@ function chart(title, pts, key, color) {
   }
   flush();
   return el('div', { className: 'chart' },
-    el('div', { className: 'lbl' }, el('span', { textContent: title }), el('b', { textContent: cur == null ? '—' : pct(cur) + '%' })), svg);
+    el('div', { className: 'lbl' }, el('span', { textContent: title }), el('b', { textContent: cur == null ? '—' : pct(cur) + '%' })),
+    svg);
 }
-let metricsFor = null, metricsPts = [];
+
+let metricsPts = [];
 async function renderLive() {
   const d = devices.find(x => x.snapshot.deviceId === selected);
   if (!d) return;
   const box = el('div');
-  box.append(el('h3', { textContent: 'Kesehatan perangkat', style: 'margin:12px 0 2px;font-size:13px' }), healthDetail(d));
-  try { metricsPts = await api(`/api/devices/${encodeURIComponent(selected)}/metrics`); } catch (e) { metricsPts = []; }
+  box.append(el('h3', { className: 'section-label', textContent: 'Kesehatan perangkat' }), healthDetail(d));
+  try { metricsPts = await api(`/api/devices/${encodeURIComponent(selected)}/metrics`); } catch { metricsPts = []; }
   if (selected !== d.snapshot.deviceId) return;
-  box.append(el('h3', { textContent: 'Grafik 24 jam terakhir', style: 'margin:14px 0 0;font-size:13px' }),
-    chart('CPU', metricsPts, 'cpu', '#2457d6'), chart('RAM', metricsPts, 'mem', '#7c3aed'), chart('Disk', metricsPts, 'disk', '#d97706'));
-  if (metricsPts.some(p => p.battery != null)) box.append(chart('Baterai', metricsPts, 'battery', '#17803d'));
+  box.append(
+    el('h3', { className: 'section-label', textContent: 'Grafik 24 jam terakhir' }),
+    chart('CPU', metricsPts, 'cpu', '#0f6e5c'),
+    chart('RAM', metricsPts, 'mem', '#1d6f9a'),
+    chart('Disk', metricsPts, 'disk', '#9a6700'));
+  if (metricsPts.some(p => p.battery != null)) box.append(chart('Baterai', metricsPts, 'battery', '#157a45'));
   $('live').replaceChildren(box);
 }
 
@@ -248,52 +946,88 @@ async function api(path) {
   return r.json();
 }
 
+function matchDevice(d) {
+  if (!query) return true;
+  const s = d.snapshot;
+  const hay = [s.machineName, s.loggedInUser, s.osDescription, s.manufacturer, s.model].filter(Boolean).join(' ').toLowerCase();
+  return hay.includes(query);
+}
+
 function render() {
   const rows = $('rows');
   rows.replaceChildren();
+  const visible = devices.filter(matchDevice);
   $('empty').hidden = devices.length > 0;
-  for (const d of devices) {
+  $('nofilt').hidden = !(devices.length && !visible.length);
+  for (const d of visible) {
     const s = d.snapshot;
-    const tr = el('tr', { className: s.deviceId === selected ? 'sel' : '' },
-      el('td', {}, el('b', { textContent: s.machineName }), el('div', { className: 'stat', textContent: [s.manufacturer, s.model].filter(Boolean).join(' ') })),
+    const tr = el('tr', {
+      className: s.deviceId === selected ? 'sel' : '',
+      tabIndex: 0,
+      'aria-selected': s.deviceId === selected ? 'true' : 'false'
+    },
+      el('th', { scope: 'row' }, el('div', { className: 'machine' },
+        el('span', { textContent: s.machineName }),
+        el('small', { textContent: [s.manufacturer, s.model].filter(Boolean).join(' ') || '—' }))),
       el('td', { textContent: s.loggedInUser || '—' }),
       el('td', { textContent: s.osDescription }),
       el('td', {}, healthBadge(d)),
       el('td', {}, meter(s.cpuPercent)),
       el('td', {}, meter(memUsed(s))),
       el('td', {}, meter(diskUsed(s))),
-      el('td', {}, ...secBadges(s.security, s.osDescription)),
+      el('td', {}, ...secBadges(s.security || {}, s.osDescription)),
       el('td', {}, statusCell(d)));
-    tr.onclick = () => select(s.deviceId);
+    tr.addEventListener('click', () => select(s.deviceId));
+    tr.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(s.deviceId); }
+    });
     rows.append(tr);
   }
-  const off = devices.filter(d => state(d) === 'off').length;
+
+  const online = devices.filter(d => state(d) === 'on').length;
+  const offline = devices.filter(d => state(d) === 'off').length;
   const risk = devices.filter(d => issues(d).length > 0).length;
-  $('stat').replaceChildren(el('b', { textContent: devices.length }), ' perangkat · ', el('b', { textContent: off }), ' offline · ', el('b', { textContent: risk }), ' perlu perhatian');
+  $('kpi-total').textContent = devices.length;
+  $('kpi-online').textContent = online;
+  $('kpi-offline').textContent = offline;
+  $('kpi-risk').textContent = risk;
 }
 
 function gmapsLink(l) {
-  return el('a', { href: `https://www.google.com/maps/search/?api=1&query=${Number(l.lat)},${Number(l.lon)}`, target: '_blank', rel: 'noopener noreferrer', textContent: 'Buka di Google Maps' });
+  return el('a', {
+    href: `https://www.google.com/maps/search/?api=1&query=${Number(l.lat)},${Number(l.lon)}`,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    textContent: 'Google Maps'
+  });
 }
+
 async function select(id) {
   selected = id;
   render();
   const d = devices.find(x => x.snapshot.deviceId === id);
+  if (!d) return;
   const locs = await api(`/api/devices/${encodeURIComponent(id)}/locations`);
   layer.clearLayers();
   const hist = $('hist'); hist.replaceChildren();
-  $('detail').replaceChildren(el('b', { textContent: d.snapshot.machineName }),
-    ` — ${locs.length} catatan lokasi`, ...(locs.length ? [' · ', gmapsLink(locs[0])] : []));
+  $('hist-label').hidden = !locs.length;
+  $('detail').replaceChildren(
+    el('b', { textContent: d.snapshot.machineName }),
+    el('span', { textContent: ` · ${locs.length} catatan lokasi` }),
+    locs.length ? el('span', {}, ' · ', gmapsLink(locs[0])) : null);
   renderLive();
   $('vstart').hidden = false;
   if (!locs.length) return;
   const pts = locs.map(l => [l.lat, l.lon]);
-  L.polyline(pts, { color: '#2457d6', weight: 2, opacity: .5, dashArray: '4 6' }).addTo(layer);
+  L.polyline(pts, { color: '#0f6e5c', weight: 2, opacity: .55, dashArray: '4 6' }).addTo(layer);
   locs.forEach((l, i) => {
     const label = [l.city, l.region, l.country].filter(Boolean).join(', ') || 'tidak diketahui';
     const when = new Date(l.collectedAt).toLocaleString('id-ID');
-    L.circleMarker([l.lat, l.lon], { radius: i === 0 ? 9 : 5, color: i === 0 ? '#b42318' : '#2457d6', fillOpacity: .8 })
-      .bindPopup(el('div', {}, label, el('br'), when, el('br'), gmapsLink(l))).addTo(layer);
+    L.circleMarker([l.lat, l.lon], {
+      radius: i === 0 ? 9 : 5,
+      color: i === 0 ? '#b42318' : '#0f6e5c',
+      fillOpacity: .85
+    }).bindPopup(el('div', {}, label, el('br'), when, el('br'), gmapsLink(l))).addTo(layer);
     hist.append(el('li', {}, `${when} — ${label}${l.publicIp ? ' (' + l.publicIp + ')' : ''} · `, gmapsLink(l)));
   });
   map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 11 });
@@ -303,66 +1037,167 @@ function fillTargets() {
   const sel = $('mto'), cur = sel.value;
   const want = ['', ...devices.map(d => d.snapshot.deviceId)];
   if ([...sel.options].map(o => o.value).join('|') === want.join('|')) return;
-  sel.replaceChildren(el('option', { value: '', textContent: 'Semua perangkat' }),
-    ...devices.map(d => el('option', { value: d.snapshot.deviceId, textContent: d.snapshot.machineName + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '') })));
+  sel.replaceChildren(
+    el('option', { value: '', textContent: 'Semua perangkat' }),
+    ...devices.map(d => el('option', {
+      value: d.snapshot.deviceId,
+      textContent: d.snapshot.machineName + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '')
+    })));
   sel.value = want.includes(cur) ? cur : '';
 }
+
 async function loadMessages() {
   try {
     const ms = await api('/api/messages');
     $('mlist').replaceChildren(...ms.map(m => el('li', {},
-      el('b', { textContent: m.target || 'Semua perangkat' }), el('span', { className: 'stat', textContent: ' · ' + ago(m.createdAt) + ' · ' + (m.delivered ? 'diterima ' + m.delivered + ' perangkat' : (m.expired ? 'tidak sempat terkirim' : 'menunggu perangkat melapor')) }),
+      el('div', {},
+        el('b', { textContent: m.target || 'Semua perangkat' }),
+        el('span', { className: 'meta', textContent: ' · ' + ago(m.createdAt) + ' · ' + (m.delivered ? 'diterima ' + m.delivered + ' perangkat' : (m.expired ? 'tidak sempat terkirim' : 'menunggu perangkat melapor')) })),
       el('div', { textContent: m.text }))));
   } catch (e) { console.error(e); }
 }
-$('mtext').oninput = () => { $('mcount').textContent = $('mtext').value.length + '/300'; };
-$('msend').onclick = async () => {
+
+function askConfirm(title, body, okLabel = 'Lanjut') {
+  return new Promise(resolve => {
+    const dlg = $('confirm');
+    $('confirm-title').textContent = title;
+    $('confirm-body').textContent = body;
+    $('confirm-ok').textContent = okLabel;
+    const onClose = () => {
+      const ok = dlg.returnValue === 'ok';
+      dlg.returnValue = '';
+      dlg.removeEventListener('close', onClose);
+      resolve(ok);
+    };
+    dlg.addEventListener('close', onClose);
+    dlg.showModal();
+  });
+}
+
+$('q').addEventListener('input', () => {
+  query = $('q').value.trim().toLowerCase();
+  render();
+});
+
+$('mtext').addEventListener('input', () => {
+  $('mcount').textContent = $('mtext').value.length + '/300';
+});
+
+$('mform').addEventListener('submit', async e => {
+  e.preventDefault();
   const text = $('mtext').value.trim();
   if (!text) return;
   const to = $('mto').value;
   const name = $('mto').selectedOptions[0].textContent;
-  if (!to && !confirm('Kirim pesan ke SEMUA perangkat?')) return;
+  if (!to && !(await askConfirm('Kirim ke semua?', 'Pesan akan dikirim ke SEMUA perangkat yang online.', 'Kirim semua'))) return;
   $('msend').disabled = true;
   try {
-    const r = await fetch('/api/messages', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, deviceId: to || null }) });
+    const r = await fetch('/api/messages', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, deviceId: to || null })
+    });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
-    const pushed = j.pushed;
-    $('mtext').value = ''; $('mcount').textContent = '0/300';
-    $('mnote').textContent = 'Pesan dikirim ke: ' + name + (pushed ? '. Sinyal instan terkirim, harusnya muncul dalam beberapa detik.' : '. Sinyal instan tidak aktif; muncul saat perangkat melapor berikutnya (maks. ±1 menit).');
+    $('mtext').value = '';
+    $('mcount').textContent = '0/300';
+    $('mnote').textContent = 'Pesan dikirim ke: ' + name + (j.pushed
+      ? '. Sinyal instan terkirim, harusnya muncul dalam beberapa detik.'
+      : '. Sinyal instan tidak aktif; muncul saat perangkat melapor berikutnya (maks. ±1 menit).');
     loadMessages();
-  } catch (e) { $('mnote').textContent = 'Gagal mengirim: ' + e.message; }
+  } catch (err) {
+    $('mnote').textContent = 'Gagal mengirim: ' + err.message;
+  }
   $('msend').disabled = false;
-};
+});
 
-// ---- Lihat layar: frame datang langsung dari perangkat lewat Supabase Realtime (topik acak per sesi) ----
 let vws = null, vdev = null, vtimer = null, vlast = 0;
 function vClose(notify) {
-  if (vws) { try { vws.close(); } catch {} vws = null; }
-  clearInterval(vtimer); $('viewer').classList.remove('on'); $('vimg').removeAttribute('src');
-  if (notify && vdev) fetch('/api/screen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: vdev, action: 'stop' }) }).catch(() => {});
+  const id = vdev;
   vdev = null;
+  if (vws) { try { vws.close(); } catch {} vws = null; }
+  clearInterval(vtimer);
+  vtimer = null;
+  $('vimg').removeAttribute('src');
+  if ($('viewer').open) $('viewer').close();
+  if (notify && id) {
+    fetch('/api/screen', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: id, action: 'stop' })
+    }).catch(() => {});
+  }
 }
-$('vstop').onclick = () => vClose(true);
-$('viewer').onclick = e => { if (e.target === $('viewer')) vClose(true); };
-window.addEventListener('beforeunload', () => { if (vdev) navigator.sendBeacon && fetch('/api/screen', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: vdev, action: 'stop' }) }); });
-$('vstart').onclick = async () => {
-  const d = devices.find(x => x.snapshot.deviceId === selected); if (!d) return;
-  if (!confirm('Lihat layar ' + d.snapshot.machineName + '?\nStaff akan melihat banner merah "IT sedang melihat layar Anda" selama sesi.')) return;
+
+$('vstop').addEventListener('click', () => vClose(true));
+$('viewer').addEventListener('close', () => {
+  if (vdev) vClose(true);
+});
+
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const outside = (e, dialog) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', e => { pressedOutside = outside(e, dialog); });
+    dialog.addEventListener('pointerup', e => {
+      if (pressedOutside && outside(e, dialog)) dialog.close();
+    });
+  }
+}
+
+window.addEventListener('beforeunload', () => {
+  if (vdev) {
+    fetch('/api/screen', {
+      method: 'POST',
+      keepalive: true,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: vdev, action: 'stop' })
+    });
+  }
+});
+
+$('vstart').addEventListener('click', async () => {
+  const d = devices.find(x => x.snapshot.deviceId === selected);
+  if (!d) return;
+  const ok = await askConfirm(
+    'Lihat layar?',
+    'Lihat layar ' + d.snapshot.machineName + '? Staff akan melihat banner merah "IT sedang melihat layar Anda" selama sesi.',
+    'Mulai sesi');
+  if (!ok) return;
   $('vstart').disabled = true;
   try {
-    const r = await fetch('/api/screen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: d.snapshot.deviceId, action: 'start' }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
-    vdev = d.snapshot.deviceId; vlast = 0;
+    const r = await fetch('/api/screen', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: d.snapshot.deviceId, action: 'start' })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    vdev = d.snapshot.deviceId;
+    vlast = 0;
     $('vtitle').textContent = d.snapshot.machineName + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '');
-    $('vstate').textContent = 'Menunggu perangkat…'; $('viewer').classList.add('on');
-    const ws = vws = new WebSocket(j.realtimeUrl.replace(/\/$/, '').replace('https://', 'wss://') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(j.realtimeKey) + '&vsn=1.0.0');
-    let n = 0; const send = (topic, event, payload) => ws.readyState === 1 && ws.send(JSON.stringify({ topic, event, payload, ref: String(++n) }));
-    ws.onopen = () => send('realtime:' + j.topic, 'phx_join', { config: { broadcast: { self: false, ack: false }, presence: { enabled: false }, private: false } });
+    $('vstate').textContent = 'Menunggu perangkat…';
+    $('viewer').showModal();
+    const ws = vws = new WebSocket(
+      j.realtimeUrl.replace(/\/$/, '').replace('https://', 'wss://') +
+      '/realtime/v1/websocket?apikey=' + encodeURIComponent(j.realtimeKey) + '&vsn=1.0.0');
+    let n = 0;
+    const send = (topic, event, payload) => ws.readyState === 1 && ws.send(JSON.stringify({ topic, event, payload, ref: String(++n) }));
+    ws.onopen = () => send('realtime:' + j.topic, 'phx_join', {
+      config: { broadcast: { self: false, ack: false }, presence: { enabled: false }, private: false }
+    });
     ws.onmessage = ev => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.event === 'broadcast' && m.payload && m.payload.event === 'frame' && m.payload.payload && m.payload.payload.img) {
-        $('vimg').src = 'data:image/jpeg;base64,' + m.payload.payload.img; vlast = Date.now();
+        $('vimg').src = 'data:image/jpeg;base64,' + m.payload.payload.img;
+        vlast = Date.now();
       }
     };
     ws.onclose = () => { if (vws === ws) $('vstate').textContent = 'Koneksi terputus'; };
@@ -370,23 +1205,39 @@ $('vstart').onclick = async () => {
     const end = new Date(j.expiresAt).getTime();
     vtimer = setInterval(() => {
       const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-      $('vstate').textContent = (vlast && Date.now() - vlast < 8000 ? '● Live' : 'Menunggu frame…') + ' · sisa ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+      $('vstate').textContent = (vlast && Date.now() - vlast < 8000 ? '● Live' : 'Menunggu frame…') +
+        ' · sisa ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
       if (!left) { clearInterval(hb); vClose(false); }
     }, 1000);
     ws.addEventListener('close', () => clearInterval(hb));
-  } catch (e) { alert('Gagal memulai: ' + e.message); vClose(false); }
+  } catch (err) {
+    alert('Gagal memulai: ' + err.message);
+    vClose(false);
+  }
   $('vstart').disabled = false;
-};
+});
 
 async function refresh() {
+  const live = $('livestat');
   try {
-    devices = await api('/api/devices'); render(); fillTargets(); loadMessages();
-    $('livestat').textContent = '● Live · ' + new Date().toLocaleTimeString('id-ID') + '  ';
+    devices = await api('/api/devices');
+    render();
+    fillTargets();
+    loadMessages();
+    live.dataset.ok = '1';
+    $('livetext').textContent = 'Live · ' + new Date().toLocaleTimeString('id-ID');
     if (selected) renderLive();
-  } catch (e) { $('livestat').textContent = '○ Gagal memuat · ' + new Date().toLocaleTimeString('id-ID') + '  '; console.error(e); }
+  } catch (e) {
+    live.dataset.ok = '0';
+    $('livetext').textContent = 'Gagal memuat · ' + new Date().toLocaleTimeString('id-ID');
+    console.error(e);
+  }
 }
-refresh(); setInterval(refresh, 10000);
-setInterval(() => { if (devices.length) render(); }, 1000 * 5);
+
+refresh();
+setInterval(refresh, 10000);
+setInterval(() => { if (devices.length) render(); }, 5000);
+requestAnimationFrame(() => map.invalidateSize());
 </script>
 </body>
 </html>
