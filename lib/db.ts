@@ -5,10 +5,25 @@ const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 let _sql: ReturnType<typeof postgres> | null = null;
 let _ready: Promise<void> | null = null;
 
-/** Satu koneksi per instance function (serverless); pakai URL "pooled" dari Neon/Vercel Postgres. */
+const isSupabase = /supabase\.(co|com)/.test(url);
+// Transaction pooler Supabase (port 6543) tidak mendukung prepared statements.
+const isTxPooler = /:6543\b/.test(url) || url.includes('pooler.supabase.com:6543');
+
+/**
+ * Satu koneksi per instance function (serverless).
+ * Supabase: pakai connection string "Transaction pooler" (port 6543); SSL dipaksa aktif.
+ */
 export function db() {
   if (!url) throw new Error('DATABASE_URL belum diisi');
-  if (!_sql) _sql = postgres(url, { max: 1, idle_timeout: 20, connect_timeout: 10 });
+  if (!_sql) {
+    _sql = postgres(url, {
+      max: 1,
+      idle_timeout: 20,
+      connect_timeout: 10,
+      ...(isSupabase ? { ssl: 'require' as const } : {}),
+      ...(isTxPooler ? { prepare: false } : {}),
+    });
+  }
   return _sql;
 }
 
@@ -24,6 +39,10 @@ export function ready(): Promise<void> {
         id bigserial PRIMARY KEY, device_id text NOT NULL, collected_at timestamptz NOT NULL,
         public_ip text, city text, region text, country text, lat double precision NOT NULL, lon double precision NOT NULL)`;
       await sql`CREATE INDEX IF NOT EXISTS ix_locations_device ON locations (device_id, collected_at DESC)`;
+      // Supabase membuka tabel schema public lewat REST API (anon key). RLS tanpa policy = tertutup untuk anon;
+      // koneksi Postgres langsung dari server (role postgres) tetap bisa baca/tulis.
+      await sql`ALTER TABLE devices ENABLE ROW LEVEL SECURITY`;
+      await sql`ALTER TABLE locations ENABLE ROW LEVEL SECURITY`;
     })().catch((e) => { _ready = null; throw e; });
   }
   return _ready;

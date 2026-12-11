@@ -22,3 +22,7 @@ CREATE TABLE IF NOT EXISTS locations (
   lon          double precision NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_locations_device ON locations (device_id, collected_at DESC);
+
+-- Supabase: tutup akses REST (anon/authenticated). Server memakai koneksi Postgres langsung, jadi tidak terpengaruh.
+ALTER TABLE devices   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE locations ENABLE ROW LEVEL SECURITY;
