@@ -1298,11 +1298,7 @@ window.addEventListener('beforeunload', () => {
 $('vstart').addEventListener('click', async () => {
   const d = devices.find(x => x.snapshot.deviceId === selected);
   if (!d) return;
-<<<<<<< HEAD
   if (!(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + displayName(d) + '? Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
-=======
-  if (!(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + d.snapshot.machineName + '? Staff tidak diberi tahu. Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
->>>>>>> 8e34949 (new)
   $('vstart').disabled = true;
   try {
     const r = await fetch('/api/screen', {
