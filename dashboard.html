@@ -730,6 +730,13 @@
         <h3>Keamanan</h3>
         <div class="sec-row" id="insp-sec"></div>
       </div>
+      <details class="fold" id="fold-apps" open>
+        <summary>Aplikasi hari ini <span class="note" id="apps-count" style="font-weight:400;text-transform:none;letter-spacing:0"></span></summary>
+        <div class="fold-body">
+          <ul class="issues" id="insp-apps"></ul>
+          <p class="note" id="apps-empty" hidden>Belum ada data aplikasi hari ini.</p>
+        </div>
+      </details>
       <details class="fold" id="fold-map">
         <summary>Lokasi (perkiraan IP)</summary>
         <div class="fold-body">
@@ -1014,6 +1021,16 @@ function gmapsLink(l) {
   });
 }
 
+function renderApps(list) {
+  const apps = Array.isArray(list) ? list.filter(a => typeof a === 'string' && a.trim()) : [];
+  const ul = $('insp-apps'), empty = $('apps-empty'), count = $('apps-count');
+  ul.replaceChildren();
+  count.textContent = apps.length ? `(${apps.length})` : '';
+  if (!apps.length) { empty.hidden = false; return; }
+  empty.hidden = true;
+  for (const name of apps) ul.append(el('li', { className: 'ok', textContent: name }));
+}
+
 function renderMeters(d) {
   const s = d.snapshot, box = el('div');
   const row = (k, v) => box.append(el('div', { className: 'mrow' }, el('span', { textContent: k }), v));
@@ -1062,6 +1079,7 @@ async function select(id) {
 
   $('insp-meters').replaceChildren(renderMeters(d));
   $('insp-sec').replaceChildren(...secBadges(s.security || {}, s.osDescription));
+  renderApps(s.appsToday);
 
   renderCharts();
 
@@ -1280,7 +1298,11 @@ window.addEventListener('beforeunload', () => {
 $('vstart').addEventListener('click', async () => {
   const d = devices.find(x => x.snapshot.deviceId === selected);
   if (!d) return;
+<<<<<<< HEAD
   if (!(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + displayName(d) + '? Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
+=======
+  if (!(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + d.snapshot.machineName + '? Staff tidak diberi tahu. Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
+>>>>>>> 8e34949 (new)
   $('vstart').disabled = true;
   try {
     const r = await fetch('/api/screen', {
@@ -1339,6 +1361,8 @@ async function refresh() {
         if (!is.length) ul.append(el('li', { className: 'ok', textContent: 'Tidak ada masalah terdeteksi.' }));
         else for (const i of is) ul.append(el('li', { className: i.l, textContent: i.t }));
         $('insp-meters').replaceChildren(renderMeters(d));
+        $('insp-sec').replaceChildren(...secBadges(d.snapshot.security || {}, d.snapshot.osDescription));
+        renderApps(d.snapshot.appsToday);
         renderCharts();
       }
     }
