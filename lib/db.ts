@@ -3,6 +3,10 @@ import postgres from 'postgres';
 const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 
 let _sql: ReturnType<typeof postgres> | null = null;
+let _lastUse = 0;
+// Instance serverless dibekukan di antara request; koneksi yang menganggur lama bisa sudah dimatikan pooler
+// tanpa instance tahu, lalu query berikutnya menggantung sampai timeout. Koneksi yang lama tak dipakai dibuang.
+const STALE_MS = 10_000;
 let _ready: Promise<void> | null = null;
 
 const isSupabase = /supabase\.(co|com)/.test(url);
@@ -15,6 +19,9 @@ const isTxPooler = /:6543\b/.test(url) || url.includes('pooler.supabase.com:6543
  */
 export function db() {
   if (!url) throw new Error('DATABASE_URL belum diisi');
+  const now = Date.now();
+  if (_sql && now - _lastUse > STALE_MS) { const old = _sql; _sql = null; old.end({ timeout: 1 }).catch(() => {}); }
+  _lastUse = now;
   if (!_sql) {
     _sql = postgres(url, {
       max: 1,
