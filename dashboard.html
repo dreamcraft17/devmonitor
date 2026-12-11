@@ -708,7 +708,10 @@
     </div>
     <div id="insp" hidden>
       <div class="insp-head">
-        <h2 id="insp-name">—</h2>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2 id="insp-name">—</h2>
+          <button type="button" class="btn secondary" id="rename-dev" style="padding:3px 8px;font-size:11px" title="Ubah nama tampilan">Ubah nama</button>
+        </div>
         <div class="insp-meta" id="insp-meta"></div>
         <div class="insp-actions">
           <button type="button" class="btn" id="vstart">Lihat layar</button>
@@ -825,6 +828,7 @@ function secBadges(sec, os) {
 }
 const ageMs = d => Date.now() - new Date(d.lastSeen);
 const state = d => ageMs(d) < 180e3 ? 'on' : ageMs(d) < 900e3 ? 'lag' : 'off';
+const displayName = d => (d.label && d.label.trim()) || d.snapshot.machineName;
 const pct = v => v == null ? null : Math.round(v);
 const memUsed = s => s.memory && s.memory.totalMb > 0 ? 100 * (1 - s.memory.freeMb / s.memory.totalMb) : null;
 function diskUsed(s) {
@@ -937,7 +941,7 @@ async function api(path) {
 function matchQuery(d) {
   if (!query) return true;
   const s = d.snapshot;
-  const hay = [s.machineName, s.loggedInUser, s.osDescription, s.manufacturer, s.model].filter(Boolean).join(' ').toLowerCase();
+  const hay = [s.machineName, d.label, s.loggedInUser, s.osDescription, s.manufacturer, s.model].filter(Boolean).join(' ').toLowerCase();
   return hay.includes(query);
 }
 function matchFilter(d) {
@@ -988,7 +992,7 @@ function render() {
       el('div', { className: 'st-id' },
         el('span', { className: 'sdot ' + st, 'aria-hidden': 'true' }),
         el('span', { textContent: stLabel(d) })),
-      el('h3', { className: 'st-name', textContent: s.machineName, title: s.machineName }),
+      el('h3', { className: 'st-name', textContent: displayName(d), title: displayName(d) }),
       el('div', { className: 'st-user', textContent: s.loggedInUser || '—', title: s.loggedInUser || '' }),
       el('div', { className: 'st-clock', textContent: st === 'on' ? 'ONLINE' : ago(d.lastSeen).toUpperCase() }),
       el('div', { className: 'st-load' },
@@ -1044,8 +1048,11 @@ async function select(id) {
   $('insp-empty').hidden = true;
   $('insp').hidden = false;
   const s = d.snapshot;
-  $('insp-name').textContent = s.machineName;
-  $('insp-meta').textContent = [s.loggedInUser, s.osDescription, [s.manufacturer, s.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  $('insp-name').textContent = displayName(d);
+  $('insp-meta').textContent = [
+    d.label ? 'nama asli: ' + s.machineName : null,
+    s.loggedInUser, s.osDescription, [s.manufacturer, s.model].filter(Boolean).join(' '),
+  ].filter(Boolean).join(' · ');
 
   const is = issues(d);
   const ul = $('insp-issues');
@@ -1100,7 +1107,7 @@ function fillTargets() {
     el('option', { value: '', textContent: 'Semua perangkat' }),
     ...devices.map(d => el('option', {
       value: d.snapshot.deviceId,
-      textContent: d.snapshot.machineName + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '')
+      textContent: displayName(d) + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '')
     })));
   sel.value = want.includes(cur) ? cur : '';
 }
@@ -1171,6 +1178,32 @@ $('msg-one').addEventListener('click', () => {
   loadMessages();
   $('msgdlg').showModal();
   $('mtext').focus();
+});
+
+$('rename-dev').addEventListener('click', async () => {
+  const d = devices.find(x => x.snapshot.deviceId === selected);
+  if (!d) return;
+  const next = window.prompt('Nama tampilan untuk perangkat ini (kosongkan untuk pakai nama asli):', d.label || '');
+  if (next === null) return;
+  const label = next.trim();
+  try {
+    const r = await fetch(`/api/devices/${encodeURIComponent(d.snapshot.deviceId)}`, {
+      method: 'PATCH', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label })
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    d.label = label || null;
+    render();
+    $('insp-name').textContent = displayName(d);
+    $('insp-meta').textContent = [
+      d.label ? 'nama asli: ' + d.snapshot.machineName : null,
+      d.snapshot.loggedInUser, d.snapshot.osDescription,
+      [d.snapshot.manufacturer, d.snapshot.model].filter(Boolean).join(' '),
+    ].filter(Boolean).join(' · ');
+  } catch (err) {
+    alert('Gagal ubah nama: ' + err.message);
+  }
 });
 
 $('mtext').addEventListener('input', () => {
@@ -1247,7 +1280,7 @@ window.addEventListener('beforeunload', () => {
 $('vstart').addEventListener('click', async () => {
   const d = devices.find(x => x.snapshot.deviceId === selected);
   if (!d) return;
-  if (!(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + d.snapshot.machineName + '? Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
+  if (!(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + displayName(d) + '? Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
   $('vstart').disabled = true;
   try {
     const r = await fetch('/api/screen', {
@@ -1258,7 +1291,7 @@ $('vstart').addEventListener('click', async () => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
     vdev = d.snapshot.deviceId; vlast = 0;
-    $('vtitle').textContent = d.snapshot.machineName + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '');
+    $('vtitle').textContent = displayName(d) + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '');
     $('vstate').textContent = 'Menunggu…';
     $('viewer').showModal();
     const ws = vws = new WebSocket(

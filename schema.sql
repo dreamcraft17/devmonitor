@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS devices (
   model         text,
   serial        text,
   agent_version text,
+  label         text, -- nama custom dari admin (mis. "Laptop Budi"), timpa machine_name di UI
   last_seen     timestamptz NOT NULL,
   latest        jsonb NOT NULL
 );

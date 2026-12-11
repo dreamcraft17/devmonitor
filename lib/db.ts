@@ -42,6 +42,7 @@ export function ready(): Promise<void> {
       await sql`CREATE TABLE IF NOT EXISTS devices (
         device_id text PRIMARY KEY, machine_name text, user_name text, os text, model text, serial text,
         agent_version text, last_seen timestamptz NOT NULL, latest jsonb NOT NULL)`;
+      await sql`ALTER TABLE devices ADD COLUMN IF NOT EXISTS label text`;
       await sql`CREATE TABLE IF NOT EXISTS locations (
         id bigserial PRIMARY KEY, device_id text NOT NULL, collected_at timestamptz NOT NULL,
         public_ip text, city text, region text, country text, lat double precision NOT NULL, lon double precision NOT NULL)`;
