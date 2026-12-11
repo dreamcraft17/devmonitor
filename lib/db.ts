@@ -37,6 +37,24 @@ export function db() {
   return _sql;
 }
 
+/**
+ * Pooler Supabase kadang mematikan koneksi tanpa mengirim error (bukan CONNECTION_DESTROYED yang
+ * langsung ketahuan, tapi diam saja) — query jadi menggantung sampai timeout keras Vercel (300 detik)
+ * yang membunuhnya, bikin request kelihatan macet bukan gagal. Bungkus kerja DB dengan batas waktu
+ * sendiri: kalau kelewat, buang koneksi yang nyangkut itu (biar request berikutnya dapat koneksi baru)
+ * dan lempar error cepat supaya endpoint bisa langsung balas gagal, bukan diam 5 menit.
+ */
+export async function withDbTimeout<T>(p: Promise<T>, ms = 8000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      if (_sql) { const old = _sql; _sql = null; old.end({ timeout: 1 }).catch(() => {}); }
+      reject(new Error('DB_TIMEOUT'));
+    }, ms);
+  });
+  try { return await Promise.race([p, timeout]); } finally { clearTimeout(timer!); }
+}
+
 /** Buat tabel bila belum ada (idempoten, sekali per cold start). */
 export function ready(): Promise<void> {
   if (!_ready) {
