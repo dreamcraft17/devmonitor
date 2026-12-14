@@ -67,6 +67,8 @@ export function ready(): Promise<void> {
       await sql`CREATE TABLE IF NOT EXISTS locations (
         id bigserial PRIMARY KEY, device_id text NOT NULL, collected_at timestamptz NOT NULL,
         public_ip text, city text, region text, country text, lat double precision NOT NULL, lon double precision NOT NULL)`;
+      await sql`ALTER TABLE locations ADD COLUMN IF NOT EXISTS source text`;
+      await sql`ALTER TABLE locations ADD COLUMN IF NOT EXISTS accuracy_m real`;
       await sql`CREATE INDEX IF NOT EXISTS ix_locations_device ON locations (device_id, collected_at DESC)`;
       await sql`CREATE TABLE IF NOT EXISTS admin_users (
         email text PRIMARY KEY, password_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`;

@@ -33,5 +33,5 @@ jadi agent dan app Mac admin tidak perlu diubah.
 - Jangan pernah memakai `service_role` / anon key Supabase di sini; server hanya butuh `DATABASE_URL`.
 - Vercel Hobby tidak boleh untuk pemakaian komersial; perusahaan perlu plan Pro.
 - Login admin = HTTP Basic. Pakai password panjang; belum ada pembatasan percobaan login.
-- Tabel `locations` bertambah tiap lokasi berubah; bersihkan berkala bila perlu.
+- Tabel `locations` bertambah tiap lokasi berubah (geser > ~20 m); bersihkan berkala bila perlu. Kolom `source` (`ip`/`wifi`/`gps`) dan `accuracy_m` terisi bila agent Windows memakai layanan lokasi OS.
 # devmonitor

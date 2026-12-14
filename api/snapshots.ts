@@ -33,6 +33,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const loc = s.location && typeof s.location === 'object' ? s.location : null;
   const lat = typeof loc?.latitude === 'number' ? loc.latitude : null;
   const lon = typeof loc?.longitude === 'number' ? loc.longitude : null;
+  // source: "ip" (kota) | "wifi" | "gps" | "cellular" | "device"; accuracy dalam meter (hanya dari layanan lokasi perangkat).
+  const locSource = str(loc?.source, 20) ?? 'ip';
+  const locAcc = typeof loc?.accuracyMeters === 'number' && Number.isFinite(loc.accuracyMeters) && loc.accuracyMeters >= 0
+    ? Math.min(loc.accuracyMeters, 1e6) : null;
 
   // Batasi daftar aplikasi hari ini (unik, max 200 nama, tiap nama max 120 karakter).
   const appsToday = Array.isArray(s.appsToday)
@@ -69,15 +73,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await tx`DELETE FROM metrics WHERE device_id = ${deviceId} AND ts < now() - interval '24 hours'`;
 
     if (lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
-      // Lewati bila sama dengan catatan lokasi terakhir perangkat ini.
+      // Lewati bila praktis sama dengan catatan terakhir (IP sama, sumber sama, geser < ~20 m): lokasi Wi-Fi/GPS bergetar tiap pembacaan.
       await tx`
-        INSERT INTO locations (device_id, collected_at, public_ip, city, region, country, lat, lon)
+        INSERT INTO locations (device_id, collected_at, public_ip, city, region, country, lat, lon, source, accuracy_m)
         SELECT ${deviceId}::text, ${collectedIso}::timestamptz, ${str(loc.publicIp, 64)}::text, ${str(loc.city, 120)}::text,
-               ${str(loc.region, 120)}::text, ${str(loc.country, 120)}::text, ${lat}::double precision, ${lon}::double precision
+               ${str(loc.region, 120)}::text, ${str(loc.country, 120)}::text, ${lat}::double precision, ${lon}::double precision,
+               ${locSource}::text, ${locAcc}::real
         WHERE NOT EXISTS (
-          SELECT 1 FROM (SELECT public_ip, lat, lon FROM locations WHERE device_id = ${deviceId}::text
+          SELECT 1 FROM (SELECT public_ip, lat, lon, source FROM locations WHERE device_id = ${deviceId}::text
                          ORDER BY collected_at DESC LIMIT 1) l
-          WHERE l.public_ip IS NOT DISTINCT FROM ${str(loc.publicIp, 64)}::text AND l.lat = ${lat}::double precision AND l.lon = ${lon}::double precision)`;
+          WHERE l.public_ip IS NOT DISTINCT FROM ${str(loc.publicIp, 64)}::text
+            AND l.source IS NOT DISTINCT FROM ${locSource}::text
+            AND abs(l.lat - ${lat}::double precision) < 0.0002 AND abs(l.lon - ${lon}::double precision) < 0.0002)`;
     }
   });
 

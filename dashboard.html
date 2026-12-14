@@ -738,7 +738,7 @@
         </div>
       </details>
       <details class="fold" id="fold-map">
-        <summary>Lokasi (perkiraan IP)</summary>
+        <summary>Lokasi (Wi-Fi/GPS bila tersedia, selain itu perkiraan IP)</summary>
         <div class="fold-body">
           <div id="map" role="img" aria-label="Peta lokasi"></div>
           <p class="note" id="detail" style="margin:8px 0"></p>
@@ -1021,6 +1021,14 @@ function gmapsLink(l) {
   });
 }
 
+function locPrecision(l) {
+  if (l.source && l.source !== 'ip') {
+    const name = { wifi: 'Wi-Fi', gps: 'GPS', cellular: 'Seluler' }[l.source] || 'Perangkat';
+    return l.accuracyM != null ? `${name}, ±${l.accuracyM} m` : name;
+  }
+  return 'perkiraan IP (setingkat kota)';
+}
+
 function renderApps(list) {
   const apps = Array.isArray(list) ? list.filter(a => typeof a === 'string' && a.trim()) : [];
   const ul = $('insp-apps'), empty = $('apps-empty'), count = $('apps-count');
@@ -1100,16 +1108,22 @@ async function select(id) {
   locs.forEach((l, i) => {
     const label = [l.city, l.region, l.country].filter(Boolean).join(', ') || 'tidak diketahui';
     const when = new Date(l.collectedAt).toLocaleString('id-ID');
+    const prec = locPrecision(l);
+    const precise = l.source && l.source !== 'ip';
+    // Lingkaran ketelitian (hanya untuk titik presisi terbaru) supaya jelas seberapa yakin posisinya.
+    if (i === 0 && precise && l.accuracyM) {
+      L.circle([l.lat, l.lon], { radius: l.accuracyM, color: '#cf222e', weight: 1, fillOpacity: .08 }).addTo(layer);
+    }
     L.circleMarker([l.lat, l.lon], {
       radius: i === 0 ? 8 : 4,
-      color: i === 0 ? '#cf222e' : '#0b6e4f',
+      color: i === 0 ? '#cf222e' : (precise ? '#0b6e4f' : '#8a8f98'),
       fillOpacity: .85
-    }).bindPopup(el('div', {}, label, el('br'), when, el('br'), gmapsLink(l))).addTo(layer);
-    hist.append(el('li', {}, `${when} — ${label}${l.publicIp ? ' (' + l.publicIp + ')' : ''} · `, gmapsLink(l)));
+    }).bindPopup(el('div', {}, label, el('br'), when, el('br'), prec, el('br'), gmapsLink(l))).addTo(layer);
+    hist.append(el('li', {}, `${when} — ${label} · ${prec}${l.publicIp ? ' (' + l.publicIp + ')' : ''} · `, gmapsLink(l)));
   });
   requestAnimationFrame(() => {
     map.invalidateSize();
-    map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 11 });
+    map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: locs[0].source && locs[0].source !== 'ip' ? 17 : 11 });
   });
 }
 

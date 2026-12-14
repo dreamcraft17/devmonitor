@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS locations (
   lat          double precision NOT NULL,
   lon          double precision NOT NULL
 );
+ALTER TABLE locations ADD COLUMN IF NOT EXISTS source text;
+ALTER TABLE locations ADD COLUMN IF NOT EXISTS accuracy_m real;
 CREATE INDEX IF NOT EXISTS ix_locations_device ON locations (device_id, collected_at DESC);
 
 -- Supabase: tutup akses REST (anon/authenticated). Server memakai koneksi Postgres langsung, jadi tidak terpengaruh.
