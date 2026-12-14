@@ -633,8 +633,19 @@
   #mlist li { padding: 9px 0; border-top: 1px solid var(--line); font-size: 12px }
   #mlist li:first-child { border-top: 0 }
   #mlist .meta { color: var(--mute) }
+  .st-shot { display: none; position: relative; aspect-ratio: 16 / 10; background: #0b1220; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0,0,0,.35) }
+  .wall .st-shot { display: block }
+  .st-shot img { display: none; width: 100%; height: 100%; object-fit: contain; background: #000 }
+  .st-shot.has img { display: block }
+  .st-shot-off { position: absolute; inset: 0; display: grid; place-items: center; font: 11px var(--mono); color: #8da0b6 }
+  .st-shot.has .st-shot-off { display: none }
+  .st-zoom { position: absolute; right: 6px; bottom: 6px; padding: 3px 9px; font: 600 11px var(--font); color: #fff; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.4); border-radius: 5px; cursor: pointer }
+  .st-zoom:hover { background: rgba(29,95,168,.9) }
+  .wall .st-load { display: none }
+  .wall .stations { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)) }
+  #wall-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent) }
   #vimg {
-    display: block; width: 100%; max-height: min(70vh, 720px);
+    display: block; width: 100%; max-height: min(82vh, 900px);
     object-fit: contain; background: #000; min-height: 200px;
   }
   .viewer-note { padding: 0 16px 14px; font-size: 12px; color: var(--mute) }
@@ -672,6 +683,7 @@
       <button type="button" class="chip" data-filter="off" data-tone="off" aria-pressed="false">Offline <b id="n-off">0</b></button>
       <button type="button" class="chip" data-filter="on" data-tone="ok" aria-pressed="false">Online <b id="n-on">0</b></button>
     </div>
+    <button type="button" class="btn secondary" id="wall-toggle" aria-pressed="false" title="Tampilkan layar semua komputer online sebagai gambar kecil">Dinding layar</button>
     <div class="search-wrap">
       <label class="sr" for="q">Cari perangkat</label>
       <input class="search" id="q" type="search" placeholder="Cari nama / user / OS" autocomplete="off">
@@ -777,6 +789,7 @@
   <div class="dlg-head">
     <h1 id="vtitle">Layar perangkat</h1>
     <span id="vstate"></span>
+    <button type="button" class="btn secondary" id="vfull">Layar penuh</button>
     <button type="button" class="btn danger" id="vstop" autofocus>Hentikan</button>
   </div>
   <img id="vimg" alt="Layar staff">
@@ -978,6 +991,23 @@ function updateCounts() {
   $('n-on').textContent = all.filter(d => state(d) === 'on').length;
 }
 
+function shotEl(d, st) {
+  const id = d.snapshot.deviceId;
+  const img = el('img', { alt: 'Layar ' + displayName(d) });
+  img.dataset.dev = id;
+  const cached = st === 'on' ? thumbs.get(id) : null;
+  if (cached) img.src = cached;
+  const box = el('div', { className: 'st-shot' + (cached ? ' has' : '') }, img,
+    el('span', { className: 'st-shot-off', textContent: st === 'on' ? 'Menunggu gambar…' : 'Offline' }));
+  if (st === 'on') {
+    const z = el('button', { type: 'button', className: 'st-zoom', textContent: 'Perbesar', title: 'Lihat layar versi besar' });
+    z.addEventListener('click', e => { e.stopPropagation(); openViewer(d, true); });
+    z.addEventListener('keydown', e => e.stopPropagation());
+    box.append(z);
+  }
+  return box;
+}
+
 function render() {
   const rows = $('rows');
   rows.replaceChildren();
@@ -1003,6 +1033,7 @@ function render() {
       el('h3', { className: 'st-name', textContent: displayName(d), title: displayName(d) }),
       el('div', { className: 'st-user', textContent: s.loggedInUser || '—', title: s.loggedInUser || '' }),
       el('div', { className: 'st-clock', textContent: st === 'on' ? 'ONLINE' : ago(d.lastSeen).toUpperCase() }),
+      shotEl(d, st),
       el('div', { className: 'st-load' },
         el('span', { title: 'CPU' }, el('span', { className: 'tag', textContent: 'CPU' }), meter(s.cpuPercent, false)),
         el('span', { title: 'RAM' }, el('span', { className: 'tag', textContent: 'RAM' }), meter(memUsed(s), false)),
@@ -1013,6 +1044,7 @@ function render() {
     });
     rows.append(card);
   }
+  if (wall.on) wallSync();
 }
 
 function gmapsLink(l) {
@@ -1283,12 +1315,13 @@ function vClose(notify) {
   $('vimg').removeAttribute('src');
   if ($('viewer').open) $('viewer').close();
   if (notify && id) {
+    // Tunggu stop selesai dulu: stop menghentikan SEMUA sesi aktif perangkat, jangan sampai menimpa sesi thumbnail baru.
     fetch('/api/screen', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ deviceId: id, action: 'stop' })
-    }).catch(() => {});
-  }
+    }).catch(() => {}).finally(() => wallSync());
+  } else wallSync();
 }
 $('vstop').addEventListener('click', () => vClose(true));
 $('viewer').addEventListener('close', () => { if (vdev) vClose(true); });
@@ -1315,10 +1348,15 @@ window.addEventListener('beforeunload', () => {
   }
 });
 
-$('vstart').addEventListener('click', async () => {
+$('vstart').addEventListener('click', () => {
   const d = devices.find(x => x.snapshot.deviceId === selected);
-  if (!d) return;
-  if (!(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + displayName(d) + '? Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
+  if (d) openViewer(d, false);
+});
+$('vfull').addEventListener('click', () => { $('vimg').requestFullscreen?.().catch(() => {}); });
+
+async function openViewer(d, skipConfirm) {
+  if (vdev) return;
+  if (!skipConfirm && !(await askConfirm('Lihat layar?', 'Mulai melihat layar ' + displayName(d) + '? Sesi berhenti saat Anda menekan Hentikan.', 'Mulai'))) return;
   $('vstart').disabled = true;
   try {
     const r = await fetch('/api/screen', {
@@ -1329,6 +1367,7 @@ $('vstart').addEventListener('click', async () => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
     vdev = d.snapshot.deviceId; vlast = 0;
+    wallForget(vdev); // sesi penuh menggantikan sesi thumbnail perangkat ini
     $('vtitle').textContent = displayName(d) + (d.snapshot.loggedInUser ? ' (' + d.snapshot.loggedInUser + ')' : '');
     $('vstate').textContent = 'Menunggu…';
     $('viewer').showModal();
@@ -1345,6 +1384,7 @@ $('vstart').addEventListener('click', async () => {
       if (m.event === 'broadcast' && m.payload?.event === 'frame' && m.payload.payload?.img) {
         $('vimg').src = 'data:image/jpeg;base64,' + m.payload.payload.img;
         vlast = Date.now();
+        if (vdev) setThumb(vdev, m.payload.payload.img); // kartu di dinding ikut hidup selama viewer terbuka
       }
     };
     ws.onclose = () => { if (vws === ws) $('vstate').textContent = 'Terputus'; };
@@ -1358,7 +1398,141 @@ $('vstart').addEventListener('click', async () => {
     vClose(false);
   }
   $('vstart').disabled = false;
+}
+
+// ───────── Dinding layar: thumbnail live semua komputer online ─────────
+// Satu WebSocket Realtime untuk banyak topik. Sesi 'thumb' kedaluwarsa 10 menit di server dan diperbarui di sini tiap 8 menit.
+const wall = { on: false, paused: false, busy: false, again: false, ws: null, n: 0, renew: null,
+  sessions: new Map(), topics: new Map(), cfg: null };
+const thumbs = new Map();
+const wallPost = (body, keepalive = false) => fetch('/api/screen', {
+  method: 'POST', credentials: 'same-origin', keepalive,
+  headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
 });
+
+function setThumb(id, img) {
+  const url = 'data:image/jpeg;base64,' + img;
+  thumbs.set(id, url);
+  for (const node of document.querySelectorAll('.st-shot img')) {
+    if (node.dataset.dev === id) { node.src = url; node.parentElement.classList.add('has'); }
+  }
+}
+
+function wallSend(topic, event, payload) {
+  const ws = wall.ws;
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ topic, event, payload, ref: String(++wall.n) }));
+}
+function wallJoin(topic, id) {
+  wall.topics.set('realtime:' + topic, id);
+  wallSend('realtime:' + topic, 'phx_join', { config: { broadcast: { self: false, ack: false }, presence: { enabled: false }, private: false } });
+}
+function wallLeave(topic) {
+  wall.topics.delete('realtime:' + topic);
+  wallSend('realtime:' + topic, 'phx_leave', {});
+}
+function wallForget(id) {
+  const t = wall.sessions.get(id);
+  if (t) { wallLeave(t); wall.sessions.delete(id); }
+}
+
+function wallEnsureSocket() {
+  if (wall.ws || !wall.cfg) return;
+  const ws = wall.ws = new WebSocket(
+    wall.cfg.realtimeUrl.replace(/\/$/, '').replace('https://', 'wss://') +
+    '/realtime/v1/websocket?apikey=' + encodeURIComponent(wall.cfg.realtimeKey) + '&vsn=1.0.0');
+  ws.onopen = () => { for (const [t, id] of [...wall.topics]) wallJoin(t.replace(/^realtime:/, ''), id); };
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.event === 'broadcast' && m.payload?.event === 'frame' && m.payload.payload?.img) {
+      const id = wall.topics.get(m.topic);
+      if (id) setThumb(id, m.payload.payload.img);
+    }
+  };
+  const hb = setInterval(() => wallSend('phoenix', 'heartbeat', {}), 25000);
+  ws.onclose = () => {
+    clearInterval(hb);
+    if (wall.ws !== ws) return;
+    wall.ws = null;
+    if (wall.on && !wall.paused) setTimeout(wallSync, 3000); // putus: sambung lagi
+  };
+}
+
+function wallTargets() {
+  return visibleDevices().filter(d => state(d) === 'on' && d.snapshot.deviceId !== vdev).map(d => d.snapshot.deviceId);
+}
+
+async function wallSync() {
+  if (!wall.on || wall.paused) return;
+  if (wall.busy) { wall.again = true; return; }
+  wall.busy = true;
+  try {
+    const want = new Set(wallTargets());
+    const drop = [...wall.sessions.keys()].filter(id => !want.has(id));
+    const add = [...want].filter(id => !wall.sessions.has(id));
+    if (drop.length) {
+      await wallPost({ deviceIds: drop, action: 'stop' }).catch(() => {});
+      for (const id of drop) wallForget(id);
+    }
+    if (add.length) {
+      const r = await wallPost({ deviceIds: add, action: 'start', mode: 'thumb' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || r.status);
+      wall.cfg = { realtimeUrl: j.realtimeUrl, realtimeKey: j.realtimeKey };
+      wallEnsureSocket();
+      for (const ss of j.sessions || []) {
+        if (!wall.on || ss.deviceId === vdev) continue;
+        wall.sessions.set(ss.deviceId, ss.topic);
+        wallJoin(ss.topic, ss.deviceId);
+      }
+    }
+  } catch (e) {
+    console.error(e);
+    $('livetext').textContent = 'Dinding layar gagal: ' + (e.message || e);
+  } finally {
+    wall.busy = false;
+    if (wall.again) { wall.again = false; wallSync(); }
+  }
+}
+
+function wallTeardown(keepalive) {
+  const ids = [...wall.sessions.keys()];
+  clearInterval(wall.renew); wall.renew = null;
+  const ws = wall.ws; wall.ws = null;
+  if (ws) { try { ws.close(); } catch {} }
+  wall.sessions.clear(); wall.topics.clear();
+  if (ids.length) return wallPost({ deviceIds: ids, action: 'stop' }, keepalive).catch(() => {});
+}
+
+async function wallSet(on) {
+  if (on === wall.on) return;
+  if (on && !(await askConfirm('Tampilkan dinding layar?',
+      'Layar semua komputer online akan tampil sebagai gambar kecil yang diperbarui tiap beberapa detik. Berhenti otomatis saat tab ditutup atau tombol ini dimatikan.', 'Mulai'))) return;
+  wall.on = on;
+  $('wall-toggle').setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('wall', on);
+  if (on) {
+    wall.paused = false;
+    render();
+    wallStartTimer();
+  } else {
+    await wallTeardown(false);
+    thumbs.clear();
+    render();
+  }
+}
+// Perbarui sesi sebelum kedaluwarsa (10 mnt): start ulang menggantikan sesi lama di server; gambar terakhir tetap tampil.
+function wallStartTimer() {
+  clearInterval(wall.renew);
+  wall.renew = setInterval(() => { for (const id of [...wall.sessions.keys()]) wallForget(id); wallSync(); }, 8 * 60_000);
+}
+
+$('wall-toggle').addEventListener('click', () => wallSet(!wall.on));
+document.addEventListener('visibilitychange', async () => {
+  if (!wall.on) return;
+  if (document.hidden) { wall.paused = true; await wallTeardown(false); }
+  else { wall.paused = false; wallStartTimer(); wallSync(); }
+});
+window.addEventListener('beforeunload', () => { if (wall.on) wallTeardown(true); });
 
 async function refresh() {
   const live = $('livestat');

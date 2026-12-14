@@ -84,6 +84,7 @@ export function ready(): Promise<void> {
       await sql`CREATE TABLE IF NOT EXISTS screen_sessions (
         id bigserial PRIMARY KEY, device_id text NOT NULL, token text NOT NULL, requested_by text,
         started_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, stopped_at timestamptz)`;
+      await sql`ALTER TABLE screen_sessions ADD COLUMN IF NOT EXISTS mode text`;
       await sql`CREATE INDEX IF NOT EXISTS ix_screen_device ON screen_sessions (device_id, started_at DESC)`;
       // Supabase membuka tabel schema public lewat REST API (anon key). RLS tanpa policy = tertutup untuk anon;
       // koneksi Postgres langsung dari server (role postgres) tetap bisa baca/tulis.

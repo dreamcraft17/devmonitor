@@ -33,7 +33,7 @@ export async function pingAgents(deviceId: string | null): Promise<boolean> {
 /** Sesi "lihat layar" yang masih aktif untuk perangkat ini (belum dihentikan admin). */
 export async function activeScreen(deviceId: string) {
   const [r] = await db()`
-    SELECT id, token, expires_at FROM screen_sessions
+    SELECT id, token, expires_at, mode FROM screen_sessions
     WHERE device_id = ${deviceId} AND stopped_at IS NULL
     ORDER BY id DESC LIMIT 1`;
   if (!r) return null;
@@ -45,6 +45,7 @@ export async function activeScreen(deviceId: string) {
     sessionId: Number(r.id),
     topic: `screen-${r.token}`,
     expiresAt: new Date(r.expires_at).toISOString(),
+    mode: r.mode === 'thumb' ? 'thumb' : 'full',
     ...(realtimeUrl && realtimeKey ? { realtimeUrl, realtimeKey } : {}),
   };
 }
