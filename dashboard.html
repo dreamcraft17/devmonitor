@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Device Monitor — Admin</title>
+<link rel="icon" href="/logo.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -101,13 +102,13 @@
     text-shadow: 0 1px 0 rgba(0,0,0,.35);
   }
   .logo i {
-    width: 24px; height: 24px; border-radius: 4px;
+    width: 32px; height: 32px; border-radius: 7px;
     display: grid; place-items: center;
-    background: linear-gradient(145deg, #e8edf2, #b9c6d1);
-    color: #0e3d6e;
-    box-shadow: inset 0 0 0 1px #fff, 0 1px 2px rgba(0,0,0,.4);
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.35);
+    overflow: hidden;
   }
-  .logo i svg { width: 12px; height: 12px; display: block }
+  .logo i img { width: 28px; height: 28px; display: block; object-fit: contain }
   .logo span {
     display: grid; gap: 0;
   }
@@ -652,9 +653,7 @@
 <div class="chrome">
   <header class="topbar">
     <div class="logo">
-      <i aria-hidden="true">
-        <svg viewBox="0 0 12 12" fill="none"><rect x="1" y="1" width="4" height="4" rx="1" fill="currentColor"/><rect x="7" y="1" width="4" height="4" rx="1" fill="currentColor" opacity=".65"/><rect x="1" y="7" width="4" height="4" rx="1" fill="currentColor" opacity=".65"/><rect x="7" y="7" width="4" height="4" rx="1" fill="currentColor" opacity=".4"/></svg>
-      </i>
+      <i aria-hidden="true"><img src="/logo.png" alt="" width="26" height="26"></i>
       <span>Monitor Operator<small>Status komputer live</small></span>
     </div>
     <div class="live" id="livestat" data-ok="0" aria-live="polite">
