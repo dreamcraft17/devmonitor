@@ -662,6 +662,7 @@
       <span id="livetext">Menunggu…</span>
     </div>
     <button type="button" class="btn secondary" id="open-msg">Kirim pesan</button>
+    <button type="button" class="btn secondary" id="logout">Keluar</button>
   </header>
 
   <div class="toolbar" role="toolbar" aria-label="Filter triage">
@@ -941,6 +942,7 @@ function chart(title, pts, key, color) {
 
 async function api(path) {
   const r = await fetch(path, { credentials: 'same-origin' });
+  if (r.status === 401) { location.reload(); throw new Error('sesi berakhir'); } // sesi habis → halaman login
   if (!r.ok) throw new Error(path + ' ' + r.status);
   return r.json();
 }
@@ -1126,6 +1128,11 @@ async function select(id) {
     map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: locs[0].source && locs[0].source !== 'ip' ? 17 : 11 });
   });
 }
+
+$('logout').addEventListener('click', async () => {
+  try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); } catch {}
+  location.reload();
+});
 
 $('fold-map').addEventListener('toggle', () => {
   if ($('fold-map').open && mapReady) requestAnimationFrame(() => map.invalidateSize());

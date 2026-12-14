@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>Masuk — Device Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  Epic Design — teknik yang dipakai (katalog 45 teknik):
+  • 6-layer depth model (depth-0..5) dengan parallax mouse per kedalaman
+  • Masked line reveal + word stagger pada headline
+  • Elastic entrance kartu login, float-loop kartu perangkat (depth-2/3)
+  • Radar sweep + lantai grid perspektif (depth-0/1)
+  • Circle iris expand saat login sukses → transisi ke dashboard
+  • prefers-reduced-motion & pointer:coarse fallback, hanya animasi transform/opacity/filter/clip-path
+-->
+<style>
+  :root {
+    --bg: #060b14;
+    --bg2: #0b1626;
+    --ink: #e8eef6;
+    --mute: #8da0b6;
+    --line: rgba(141, 160, 182, .22);
+    --accent: #3b8ee8;
+    --accent-2: #7cc0ff;
+    --ok: #3ccf74;
+    --warn: #f0b13a;
+    --bad: #ff6b6b;
+    --font: "Sora", ui-sans-serif, system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* ───────── SCENE ───────── */
+  .scene { position: fixed; inset: 0; display: grid; place-items: center; isolation: isolate; }
+  .layer { position: absolute; inset: -6%; pointer-events: none; will-change: transform; }
+
+  /* DEPTH 0 — langit gelap + lantai grid perspektif (blur tipis = jauh) */
+  .depth-0 { z-index: 0; background:
+      radial-gradient(1100px 700px at 70% 30%, #0f2a4a 0%, transparent 60%),
+      radial-gradient(900px 600px at 15% 85%, #0a1f3a 0%, transparent 60%),
+      linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%); }
+  .floor {
+    position: absolute; left: -20%; right: -20%; bottom: -8%; height: 62%;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 64px 64px;
+    transform: perspective(520px) rotateX(62deg);
+    transform-origin: 50% 100%;
+    mask-image: linear-gradient(to top, #000 15%, transparent 92%);
+    -webkit-mask-image: linear-gradient(to top, #000 15%, transparent 92%);
+    filter: blur(.6px);
+    animation: floor-slide 9s linear infinite;
+  }
+  @keyframes floor-slide { to { background-position: 0 64px, 64px 0; } }
+
+  /* DEPTH 1 — atmosfer: cincin radar + glow */
+  .depth-1 { z-index: 1; }
+  .radar {
+    position: absolute; right: 8%; top: 50%; width: min(78vh, 720px); aspect-ratio: 1;
+    transform: translateY(-50%); filter: blur(.4px); opacity: .9;
+  }
+  .radar i { position: absolute; inset: 0; border: 1px solid var(--line); border-radius: 50%; }
+  .radar i:nth-child(2) { inset: 14%; }
+  .radar i:nth-child(3) { inset: 28%; }
+  .radar i:nth-child(4) { inset: 42%; border-color: rgba(124, 192, 255, .35); }
+  .radar::before { /* garis silang */
+    content: ""; position: absolute; inset: 0;
+    background:
+      linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat,
+      linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+    opacity: .55;
+  }
+  .radar::after { /* sapuan radar (conic) */
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(59, 142, 232, 0) 0deg, rgba(59, 142, 232, .28) 55deg, rgba(124, 192, 255, .55) 60deg, rgba(59, 142, 232, 0) 61deg);
+    animation: sweep 7s linear infinite;
+    mask-image: radial-gradient(circle, #000 0 69%, transparent 70%);
+    -webkit-mask-image: radial-gradient(circle, #000 0 69%, transparent 70%);
+  }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+  .glow {
+    position: absolute; border-radius: 50%; filter: blur(60px);
+    animation: breathe 9s ease-in-out infinite alternate;
+  }
+  .glow.a { width: 520px; height: 520px; left: 6%; top: 8%; background: rgba(59, 142, 232, .22); }
+  .glow.b { width: 420px; height: 420px; right: 12%; bottom: 4%; background: rgba(124, 92, 255, .16); animation-delay: -4s; }
+  @keyframes breathe { from { transform: scale(.9); opacity: .7; } to { transform: scale(1.12); opacity: 1; } }
+
+  /* DEPTH 2 / 3 — kartu perangkat melayang (dekorasi, bukan data nyata) */
+  .depth-2 { z-index: 2; }
+  .depth-3 { z-index: 3; }
+  .pc {
+    position: absolute; width: 214px; padding: 12px 14px 13px;
+    background: linear-gradient(160deg, rgba(20, 38, 62, .82), rgba(10, 20, 36, .78));
+    border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .05);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    animation: bob var(--dur, 9s) ease-in-out infinite alternate;
+  }
+  .pc::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--st, var(--ok)); }
+  .pc .top { display: flex; justify-content: space-between; align-items: center; font: 500 10px var(--mono); letter-spacing: .08em; color: var(--mute); }
+  .pc .top b { color: var(--st, var(--ok)); font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+  .pc .top b::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+  .pc h4 { font: 600 13px var(--font); margin: 8px 0 9px; letter-spacing: -.01em; }
+  .pc .m { display: grid; grid-template-columns: 26px 1fr; gap: 6px 8px; align-items: center; font: 500 9px var(--mono); color: var(--mute); }
+  .pc .m span { display: block; height: 4px; border-radius: 3px; background: rgba(141, 160, 182, .18); overflow: hidden; }
+  .pc .m span i { display: block; height: 100%; width: var(--w); border-radius: 3px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transform-origin: left; animation: fill 4.5s ease-in-out infinite alternate; }
+  @keyframes fill { from { transform: scaleX(.78); } to { transform: scaleX(1); } }
+  @keyframes bob { from { translate: 0 -8px; } to { translate: 0 10px; } }
+  .pc.p1 { right: 7%; top: 13%; --dur: 8s; }
+  .pc.p2 { right: 24%; top: 61%; --st: var(--warn); --dur: 10s; width: 200px; }
+  .pc.p3 { left: 5%; bottom: 11%; --dur: 11s; width: 190px; opacity: .85; }
+  .pc.p4 { right: 3%; bottom: 14%; --st: var(--bad); --dur: 7.5s; width: 176px; }
+
+  /* DEPTH 5 — partikel foreground */
+  .depth-5 { z-index: 6; }
+  .dot { position: absolute; width: var(--s, 3px); height: var(--s, 3px); border-radius: 50%; background: var(--accent-2); opacity: var(--o, .5); box-shadow: 0 0 10px var(--accent-2); animation: drift var(--d, 14s) ease-in-out infinite alternate; }
+  @keyframes drift { from { translate: 0 0; } to { translate: var(--x, 20px) var(--y, -40px); } }
+
+  /* ───────── DEPTH 4 — UI ───────── */
+  .stage {
+    position: relative; z-index: 5; width: min(1120px, 100% - 48px);
+    display: grid; grid-template-columns: 1.1fr minmax(340px, 400px); gap: clamp(32px, 6vw, 84px); align-items: center;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  .brand i { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; color: #fff; background: linear-gradient(180deg, #2f7fd4, #0e3d6e); box-shadow: 0 6px 22px rgba(47, 127, 212, .45), inset 0 1px 0 rgba(255, 255, 255, .25); }
+  .brand i svg { width: 16px; height: 16px; }
+  .brand small { display: block; font: 400 11px var(--mono); color: var(--mute); letter-spacing: .04em; margin-top: 1px; }
+
+  .hero h1 { font-weight: 700; font-size: clamp(34px, 5.2vw, 64px); line-height: 1.04; letter-spacing: -.035em; margin: 30px 0 18px; }
+  .hero h1 .ln { display: block; overflow: hidden; padding-bottom: .08em; }
+  .hero h1 .ln > span { display: inline-block; will-change: transform; }
+  .hero h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent-2), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { color: var(--mute); font-size: 15px; line-height: 1.65; max-width: 44ch; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; font: 500 11px var(--mono); }
+  .chips span { padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--mute); background: rgba(255, 255, 255, .03); display: inline-flex; align-items: center; gap: 7px; }
+  .chips span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .chips span:nth-child(2)::before { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .chips span:nth-child(3)::before { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+
+  .card {
+    position: relative; padding: 30px 28px 26px; border-radius: 16px;
+    background: linear-gradient(165deg, rgba(18, 34, 58, .88), rgba(9, 18, 32, .9));
+    border: 1px solid rgba(141, 160, 182, .28);
+    box-shadow: 0 40px 90px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .02), inset 0 1px 0 rgba(255, 255, 255, .07);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .card::before { /* garis cahaya atas */
+    content: ""; position: absolute; left: 20px; right: 20px; top: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent-2), transparent);
+  }
+  .card h2 { font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
+  .card .sub { font: 400 12px var(--mono); color: var(--mute); margin: 6px 0 22px; }
+  .field { display: block; margin-bottom: 15px; }
+  .field > span { display: block; font: 500 11px var(--mono); letter-spacing: .06em; color: var(--mute); margin-bottom: 7px; text-transform: uppercase; }
+  .inp { position: relative; }
+  .inp input {
+    width: 100%; height: 46px; padding: 0 14px; font: 400 15px var(--font); color: var(--ink);
+    background: rgba(5, 11, 20, .7); border: 1px solid var(--line); border-radius: 10px; outline: none;
+    transition: border-color .18s, box-shadow .18s, background .18s;
+  }
+  .inp input::placeholder { color: #51647b; }
+  .inp input:hover { border-color: rgba(141, 160, 182, .45); }
+  .inp input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59, 142, 232, .28); background: rgba(5, 11, 20, .92); }
+  .inp .eye { position: absolute; right: 6px; top: 6px; width: 34px; height: 34px; display: grid; place-items: center; border: 0; background: none; color: var(--mute); border-radius: 8px; cursor: pointer; }
+  .inp .eye:hover { color: var(--ink); background: rgba(255, 255, 255, .06); }
+  .inp .eye:focus-visible { outline: 2px solid var(--accent); }
+  .inp .eye svg { width: 18px; height: 18px; }
+  #pw { padding-right: 46px; }
+
+  .err { min-height: 20px; margin: 2px 0 12px; font-size: 13px; color: var(--bad); display: flex; gap: 7px; align-items: center; }
+  .err:empty { min-height: 0; margin: 0; }
+  button.go {
+    width: 100%; height: 48px; border: 0; border-radius: 10px; cursor: pointer; position: relative; overflow: hidden;
+    font: 600 15px var(--font); color: #fff; letter-spacing: -.005em;
+    background: linear-gradient(180deg, #3b8ee8, #1d5fa8);
+    box-shadow: 0 10px 28px rgba(29, 95, 168, .5), inset 0 1px 0 rgba(255, 255, 255, .25);
+    transition: transform .15s, box-shadow .15s, filter .15s;
+  }
+  button.go:hover { filter: brightness(1.08); box-shadow: 0 14px 34px rgba(29, 95, 168, .6), inset 0 1px 0 rgba(255, 255, 255, .25); }
+  button.go:active { transform: translateY(1px) scale(.995); }
+  button.go:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
+  button.go[disabled] { cursor: progress; filter: saturate(.7); }
+  button.go .spin { display: none; width: 18px; height: 18px; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff; border-radius: 50%; animation: rot .7s linear infinite; margin: 0 auto; }
+  button.go[aria-busy="true"] .lbl { display: none; }
+  button.go[aria-busy="true"] .spin { display: block; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .foot { margin-top: 18px; text-align: center; font: 400 11px var(--mono); color: #5f7389; display: flex; gap: 7px; justify-content: center; align-items: center; }
+  .foot svg { width: 13px; height: 13px; }
+
+  /* iris sukses */
+  .iris { position: fixed; inset: 0; z-index: 50; pointer-events: none; background: #eef1f4; clip-path: circle(0% at var(--cx, 50%) var(--cy, 50%)); }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 920px) {
+    body { overflow-y: auto; }
+    .scene { position: relative; min-height: 100vh; min-height: 100dvh; padding: 36px 0; }
+    .stage { grid-template-columns: 1fr; gap: 30px; }
+    .hero h1 { margin-top: 20px; }
+    .hero p, .chips { display: none; }
+    .radar { right: -30%; opacity: .55; }
+    .pc.p2, .pc.p3, .pc.p4 { display: none; }
+    .pc.p1 { right: -40px; top: 4%; opacity: .5; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    .layer { will-change: auto; }
+  }
+</style>
+</head>
+<body>
+<main class="scene" id="scene">
+
+  <!-- DEPTH 0: langit + lantai grid -->
+  <div class="layer depth-0" data-depth="0" aria-hidden="true"><div class="floor"></div></div>
+
+  <!-- DEPTH 1: atmosfer (radar + glow) -->
+  <div class="layer depth-1" data-depth="1" aria-hidden="true">
+    <div class="glow a"></div><div class="glow b"></div>
+    <div class="radar"><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <!-- DEPTH 2: kartu perangkat jauh -->
+  <div class="layer depth-2" data-depth="2" aria-hidden="true">
+    <div class="pc p3">
+      <div class="top"><span>KOMPUTER 07</span><b>ONLINE</b></div>
+      <h4>Ruang Admin</h4>
+      <div class="m"><em>CPU</em><span><i style="--w:34%;width:34%"></i></span><em>RAM</em><span><i style="--w:58%;width:58%"></i></span><em>DSK</em><span><i style="--w:41%;width:41%"></i></span></div>
+    </div>
+    <div class="pc p2">
+      <div class="top"><span>KOMPUTER 03</span><b>PERHATIAN</b></div>
+      <h4>Kasir Depan</h4>
+      <div class="m"><em>CPU</em><span><i style="--w:71%;width:71%"></i></span><em>RAM</em><span><i style="--w:84%;width:84%"></i></span><em>DSK</em><span><i style="--w:77%;width:77%"></i></span></div>
+    </div>
+  </div>
+
+  <!-- DEPTH 3: kartu perangkat utama (lebih dekat, lebih cepat saat parallax) -->
+  <div class="layer depth-3" data-depth="3" aria-hidden="true">
+    <div class="pc p1">
+      <div class="top"><span>KOMPUTER 01</span><b>ONLINE</b></div>
+      <h4>Gudang Utama</h4>
+      <div class="m"><em>CPU</em><span><i style="--w:22%;width:22%"></i></span><em>RAM</em><span><i style="--w:46%;width:46%"></i></span><em>DSK</em><span><i style="--w:63%;width:63%"></i></span></div>
+    </div>
+    <div class="pc p4">
+      <div class="top"><span>KOMPUTER 12</span><b>KRITIS</b></div>
+      <h4>Meja Produksi</h4>
+      <div class="m"><em>CPU</em><span><i style="--w:96%;width:96%"></i></span><em>RAM</em><span><i style="--w:91%;width:91%"></i></span><em>DSK</em><span><i style="--w:88%;width:88%"></i></span></div>
+    </div>
+  </div>
+
+  <!-- DEPTH 4: UI + teks -->
+  <div class="stage" data-depth="4">
+    <section class="hero" aria-labelledby="hl">
+      <div class="brand" id="brand">
+        <i aria-hidden="true"><svg viewBox="0 0 12 12" fill="none"><rect x="1" y="1" width="4" height="4" rx="1" fill="currentColor"/><rect x="7" y="1" width="4" height="4" rx="1" fill="currentColor" opacity=".65"/><rect x="1" y="7" width="4" height="4" rx="1" fill="currentColor" opacity=".65"/><rect x="7" y="7" width="4" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></i>
+        <span>Monitor Operator<small>Status komputer live</small></span>
+      </div>
+      <h1 id="hl">
+        <span class="ln"><span>Semua komputer</span></span>
+        <span class="ln"><span>kantor, <em>satu layar.</em></span></span>
+      </h1>
+      <p id="lede">Pantau kesehatan, lokasi, dan aplikasi tiap perangkat staff secara langsung, lalu kirim pesan atau lihat layar bila perlu.</p>
+      <div class="chips" id="chips" aria-hidden="true"><span>Online</span><span>Perhatian</span><span>Kritis</span></div>
+    </section>
+
+    <section class="card" id="card" aria-labelledby="ct">
+      <h2 id="ct">Masuk admin</h2>
+      <p class="sub">Khusus tim IT yang berwenang.</p>
+      <form id="f" novalidate>
+        <label class="field"><span>Email</span>
+          <div class="inp"><input id="em" name="email" type="email" autocomplete="username" inputmode="email" placeholder="nama@perusahaan.com" required autofocus></div>
+        </label>
+        <label class="field"><span>Kata sandi</span>
+          <div class="inp">
+            <input id="pw" name="password" type="password" autocomplete="current-password" placeholder="••••••••••" required>
+            <button type="button" class="eye" id="eye" aria-label="Tampilkan kata sandi" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle id="eye-c" cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </label>
+        <div class="err" id="err" role="alert" aria-live="assertive"></div>
+        <button class="go" id="go" type="submit"><span class="lbl">Masuk ke dashboard</span><span class="spin" aria-hidden="true"></span></button>
+      </form>
+      <div class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Koneksi terenkripsi · sesi 12 jam</div>
+    </section>
+  </div>
+
+  <!-- DEPTH 5: partikel foreground -->
+  <div class="layer depth-5" data-depth="5" aria-hidden="true" id="dots"></div>
+</main>
+<div class="iris" id="iris" aria-hidden="true"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const hasGsap = typeof gsap !== 'undefined';
+
+  // Partikel foreground (jumlah dikurangi di layar sentuh).
+  const dots = $('dots');
+  const n = coarse ? 10 : 26;
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('span');
+    d.className = 'dot';
+    d.style.cssText = `left:${Math.random() * 100}%;top:${Math.random() * 100}%;--s:${1.5 + Math.random() * 3}px;--o:${.25 + Math.random() * .5};` +
+      `--d:${10 + Math.random() * 12}s;--x:${(Math.random() - .5) * 60}px;--y:${-20 - Math.random() * 60}px;animation-delay:${-Math.random() * 10}s`;
+    dots.append(d);
+  }
+
+  // ── Intro (masked line reveal + elastic card) ──
+  if (hasGsap && !reduce) {
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+    gsap.set('.hero h1 .ln > span', { yPercent: 115 });
+    gsap.set(['#brand', '#lede', '#chips span'], { opacity: 0, y: 16 });
+    gsap.set('#card', { opacity: 0, y: 60, scale: .94, rotateX: 8, transformPerspective: 900 });
+    gsap.set('.depth-2 .pc, .depth-3 .pc', { opacity: 0, scale: .9 });
+    tl.to('#brand', { opacity: 1, y: 0, duration: .7 })
+      .to('.hero h1 .ln > span', { yPercent: 0, duration: 1, stagger: .14, ease: 'expo.out' }, '-=.35')
+      .to('#lede', { opacity: 1, y: 0, duration: .7 }, '-=.55')
+      .to('#chips span', { opacity: 1, y: 0, duration: .5, stagger: .08 }, '-=.45')
+      .to('#card', { opacity: 1, y: 0, scale: 1, rotateX: 0, duration: 1.1, ease: 'elastic.out(1, .72)' }, 0.35)
+      .to('.depth-2 .pc, .depth-3 .pc', { opacity: 1, scale: 1, duration: 1, stagger: .12, ease: 'back.out(1.4)',
+           onComplete() { gsap.set('.pc', { clearProps: 'transform,scale' }); } }, 0.55)
+      .add(() => { document.querySelectorAll('.hero h1 .ln > span').forEach(s => s.style.willChange = 'auto'); });
+  }
+
+  // ── Parallax mouse per kedalaman (nonaktif di layar sentuh / reduced motion) ──
+  if (hasGsap && !reduce && !coarse) {
+    const factor = [6, 14, 26, 42, 0, 64]; // px geser maksimum per depth
+    const movers = [...document.querySelectorAll('.layer')].map(el => ({
+      x: gsap.quickTo(el, 'x', { duration: .9, ease: 'power3.out' }),
+      y: gsap.quickTo(el, 'y', { duration: .9, ease: 'power3.out' }),
+      f: factor[+el.dataset.depth] || 0,
+    }));
+    addEventListener('pointermove', e => {
+      const nx = e.clientX / innerWidth - .5, ny = e.clientY / innerHeight - .5;
+      for (const m of movers) { m.x(-nx * m.f); m.y(-ny * m.f); }
+    }, { passive: true });
+    // Kartu login ikut sedikit miring ke arah kursor (depth 4 tetap terbaca).
+    const card = $('card');
+    addEventListener('pointermove', e => {
+      const nx = e.clientX / innerWidth - .5, ny = e.clientY / innerHeight - .5;
+      gsap.to(card, { rotateY: nx * 3.5, rotateX: -ny * 3.5, transformPerspective: 1100, duration: .8, ease: 'power3.out', overwrite: 'auto' });
+    }, { passive: true });
+  }
+
+  // ── Form ──
+  const f = $('f'), em = $('em'), pw = $('pw'), go = $('go'), err = $('err');
+  const eye = $('eye');
+  eye.addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    eye.setAttribute('aria-pressed', String(show));
+    eye.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+  });
+
+  const fail = msg => {
+    err.textContent = msg;
+    go.disabled = false; go.removeAttribute('aria-busy');
+    if (hasGsap && !reduce) gsap.fromTo('#card', { x: -12 }, { x: 0, duration: .6, ease: 'elastic.out(1.2, .25)', overwrite: 'auto' });
+  };
+
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    err.textContent = '';
+    if (!em.value.trim() || !pw.value) { fail('Email dan kata sandi wajib diisi.'); (em.value.trim() ? pw : em).focus(); return; }
+    go.disabled = true; go.setAttribute('aria-busy', 'true');
+    let r;
+    try {
+      r = await fetch('/api/login', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: em.value, password: pw.value }),
+      });
+    } catch { return fail('Tidak bisa terhubung ke server. Coba lagi.'); }
+    if (!r.ok) {
+      let m = r.status === 401 ? 'Email atau kata sandi salah.' : 'Gagal masuk (' + r.status + '). Coba lagi.';
+      try { const j = await r.json(); if (j && j.error) m = j.error; } catch {}
+      pw.select();
+      return fail(m);
+    }
+    // Sukses: circle iris dari tombol → dashboard dimuat ulang.
+    const b = go.getBoundingClientRect();
+    const iris = $('iris');
+    iris.style.setProperty('--cx', (b.left + b.width / 2) + 'px');
+    iris.style.setProperty('--cy', (b.top + b.height / 2) + 'px');
+    if (hasGsap && !reduce) {
+      gsap.to(iris, { clipPath: `circle(150% at ${b.left + b.width / 2}px ${b.top + b.height / 2}px)`, duration: .75, ease: 'power3.in', onComplete: () => location.reload() });
+      gsap.to('#card, .hero', { opacity: 0, scale: .97, duration: .4 });
+    } else location.reload();
+  });
+})();
+</script>
+</body>
+</html>
